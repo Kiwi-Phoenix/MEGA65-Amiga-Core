@@ -132,6 +132,16 @@ port (
    video_hs_i              : in    std_logic;
    video_hblank_i          : in    std_logic;
    video_vblank_i          : in    std_logic;
+   -- M2M-UPSTREAM interlace (AExp 2026-07-04): interlace field flag from the core,
+   -- feeds ascal's weave deinterlacer; the default keeps progressive-only cores unchanged
+   video_fl_i              : in    std_logic := '0';
+   -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10): the core picks which key(s) drive the
+   -- framework's menu-open bit (qnice_keys bit 7), so the user can open the OSM with a
+   -- key other than Help. Passed straight into i_m2m_keyb; the defaults reproduce the
+   -- classic Help-only behaviour for any core that leaves them unconnected.
+   osm_key_a_i             : in    integer range 0 to 79 := 67;
+   osm_key_b_i             : in    integer range 0 to 79 := 67;
+   osm_combo_i             : in    std_logic := '0';
    main_joy1_up_n_o        : out   std_logic;
    main_joy1_down_n_o      : out   std_logic;
    main_joy1_left_n_o      : out   std_logic;
@@ -326,6 +336,8 @@ signal qnice_osm_cfg_xy       : std_logic_vector(15 downto 0);
 signal qnice_osm_cfg_dxdy     : std_logic_vector(15 downto 0);
 signal qnice_hdmax            : std_logic_vector(11 downto 0);
 signal qnice_vdmax            : std_logic_vector(11 downto 0);
+-- M2M-UPSTREAM screen-center (AExp 2026-07-08): ascal interlace-detected flag
+signal qnice_interlaced       : std_logic;
 signal qnice_clk_sel          : std_logic_vector( 2 downto 0);
 
 signal qnice_h_pixels         : std_logic_vector(11 downto 0); -- horizontal visible display width in pixels
@@ -568,6 +580,11 @@ begin
          key_num_o            => main_key_num_o,
          key_pressed_n_o      => main_key_pressed_n_o,
 
+         -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10): core-selected OSM-open key(s)
+         osm_key_a_i          => osm_key_a_i,
+         osm_key_b_i          => osm_key_b_i,
+         osm_combo_i          => osm_combo_i,
+
          -- control the drive led on the MEGA65 keyboard
          power_led_i          => main_power_led_i,
          power_led_col_i      => main_power_led_col_i,
@@ -608,6 +625,7 @@ begin
       qnice_osm_cfg_dxdy_o      => qnice_osm_cfg_dxdy,
       qnice_hdmax_i             => qnice_hdmax,
       qnice_vdmax_i             => qnice_vdmax,
+      qnice_interlaced_i        => qnice_interlaced,   -- M2M-UPSTREAM screen-center
       qnice_h_pixels_i          => qnice_h_pixels,
       qnice_v_pixels_i          => qnice_v_pixels,
       qnice_h_pulse_i           => qnice_h_pulse,
@@ -884,6 +902,7 @@ begin
          video_hs_i              => video_hs_i,
          video_hblank_i          => video_hblank_i,
          video_vblank_i          => video_vblank_i,
+         video_fl_i              => video_fl_i,  -- M2M-UPSTREAM interlace (AExp 2026-07-04)
          audio_clk_i             => audio_clk,
          audio_rst_i             => audio_rst,
          audio_left_i            => audio_left,
@@ -907,8 +926,26 @@ begin
          qnice_poly_a_i          => qnice_ramrom_addr_o(6+3 downto 0),
          qnice_poly_wr_i         => qnice_poly_wr,
          qnice_ascal_mode_i      => qnice_ascal_mode,
+
+         -- M2M-UPSTREAM screen-center: HDMI ascal INPUT-crop per-edge offsets from
+         -- the CFD gp_reg (words 4-7, low 12 bits each); QNICE clock domain
+         qnice_himin_off_i       => qnice_gp_reg_o( 75 downto  64),
+         qnice_himax_off_i       => qnice_gp_reg_o( 91 downto  80),
+         qnice_vimin_off_i       => qnice_gp_reg_o(107 downto  96),
+         qnice_vimax_off_i       => qnice_gp_reg_o(123 downto 112),
+         -- M2M-UPSTREAM screen-center: VGA soft-blank per-edge offsets from the
+         -- CFD gp_reg (words 0-3, low 12 bits each); QNICE clock domain
+         qnice_vga_hbl_l_i       => qnice_gp_reg_o( 11 downto   0),
+         qnice_vga_hbl_r_i       => qnice_gp_reg_o( 27 downto  16),
+         qnice_vga_vbl_t_i       => qnice_gp_reg_o( 43 downto  32),
+         qnice_vga_vbl_b_i       => qnice_gp_reg_o( 59 downto  48),
+         -- M2M-UPSTREAM screen-center: analog picture position (pan) from the
+         -- CFD gp_reg (words 8-9, low 12 bits each); QNICE clock domain
+         qnice_vga_pan_x_i       => qnice_gp_reg_o(139 downto 128),
+         qnice_vga_pan_y_i       => qnice_gp_reg_o(155 downto 144),
          qnice_hdmax_o           => qnice_hdmax,
          qnice_vdmax_o           => qnice_vdmax,
+         qnice_interlaced_o      => qnice_interlaced,   -- M2M-UPSTREAM screen-center
          qnice_h_pixels_o        => qnice_h_pixels,
          qnice_v_pixels_o        => qnice_v_pixels,
          qnice_h_pulse_o         => qnice_h_pulse,

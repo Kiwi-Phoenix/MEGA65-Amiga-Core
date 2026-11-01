@@ -199,6 +199,13 @@ ENTITY ascal IS
     -- Detected input image size
     i_hdmax : OUT natural RANGE 0 TO 4095;
     i_vdmax : OUT natural RANGE 0 TO 4095;
+
+    -- M2M-UPSTREAM screen-center (AExp 2026-07-08): expose the internal
+    -- interlace-detected state so a core-agnostic consumer (framework -> QNICE)
+    -- can tell whether ascal is currently weaving interlaced input. Driven from
+    -- i_inter (armed on an i_fl edge, disarmed 3 vsyncs after toggling stops);
+    -- same i_clk input domain as i_hdmax/i_vdmax.
+    i_interlaced : OUT std_logic;
     
     -- Output video parameters
     run    : IN std_logic :='1'; -- 1=Enable output image. 0=No image
@@ -299,6 +306,7 @@ ARCHITECTURE rtl OF ascal IS
   TYPE arr_pix IS ARRAY (natural RANGE <>) OF type_pix;
   TYPE arr_pixq IS ARRAY(natural RANGE <>) OF arr_pix(0 TO 3);
   ATTRIBUTE ramstyle : string;
+  ATTRIBUTE ram_style : string;
   
   SUBTYPE uint12 IS natural RANGE 0 TO 4095;
   SUBTYPE uint13 IS natural RANGE 0 TO 8191;
@@ -343,6 +351,11 @@ ARCHITECTURE rtl OF ascal IS
   SIGNAL i_acpt : natural RANGE 0 TO 15;
   SIGNAL i_dpram : arr_dw(0 TO BLEN*2-1);
   ATTRIBUTE ramstyle OF i_dpram : SIGNAL IS "no_rw_check";
+  -- M2M-UPSTREAM osm-scale: These shallow asynchronous ping-pong buffers
+  -- must remain LUTRAM.  If Vivado's resource heuristic maps them to BRAM, it
+  -- consumes four precious RAMB36s and absorbs avl_dr into the BRAM output,
+  -- invalidating the CDC max-delay endpoints used by MEGA65 cores.
+  ATTRIBUTE ram_style OF i_dpram : SIGNAL IS "distributed";
   SIGNAL i_endframe0,i_endframe1,i_vss : std_logic;
   SIGNAL i_wad : natural RANGE  0 TO BLEN*2-1;
   SIGNAL i_dw : unsigned(N_DW-1 DOWNTO 0);
@@ -448,6 +461,7 @@ ARCHITECTURE rtl OF ascal IS
   SIGNAL o_reset_na : std_logic;
   SIGNAL o_dpram : arr_dw(0 TO BLEN*2-1);
   ATTRIBUTE ramstyle OF o_dpram : SIGNAL IS "no_rw_check";
+  ATTRIBUTE ram_style OF o_dpram : SIGNAL IS "distributed";
   SIGNAL o_line0,o_line1,o_line2,o_line3 : arr_pix(0 TO OHRES-1);
   ATTRIBUTE ramstyle OF o_line0 : SIGNAL IS "no_rw_check";
   ATTRIBUTE ramstyle OF o_line1 : SIGNAL IS "no_rw_check";
@@ -1107,6 +1121,10 @@ BEGIN
   
   -----------------------------------------------------------------------------
   i_reset_na<='0'   WHEN reset_na='0' ELSE '1' WHEN rising_edge(i_clk);
+
+  -- M2M-UPSTREAM screen-center (AExp 2026-07-08): mirror the interlace-detected
+  -- state onto the output port (combinational; the consumer synchronises it).
+  i_interlaced <= i_inter;
   o_reset_na<='0'   WHEN reset_na='0' ELSE '1' WHEN rising_edge(o_clk);
   avl_reset_na<='0' WHEN reset_na='0' ELSE '1' WHEN rising_edge(avl_clk);
   
