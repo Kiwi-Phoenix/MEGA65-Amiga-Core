@@ -316,7 +316,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/vhdl/physical_fdd/physical_fdd_mfm_quantise.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/physical_fdd/physical_fdd_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/physical_fdd/physical_fdd_wfifo.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/vhdl/physical_fdd/physical_fdd_writer.vhd"] 
+	[file normalize "${origin_dir}/CORE/src/vhdl/physical_fdd/physical_fdd_writer.vhd"]
 ]
 add_files -norecurse -fileset $obj $files
 foreach f $files {
@@ -324,7 +324,66 @@ foreach f $files {
 	set_property -name "file_type" -value "VHDL 2008" -objects $file_obj
 }
 
+# Orig MiSTer RTL files
+set files [list \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/amiga_clk.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cpu_wrapper.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68k.sv"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/uaddrPla.sv"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68kAlu.sv"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m65.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_audiodma.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_beamcounter.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_bitplanedma.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_blitter.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_blitter_adrgen.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_blitter_barrelshifter.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_blitter_fill.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_blitter_minterm.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_copper.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_diskdma.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_refresh.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_spritedma.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_bitplanes.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_bitplane_shifter.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_collision.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_colortable.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_colortable_ram_mf.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_hamgenerator.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_playfields.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_sprites.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_spritepriority.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_sprites_shifter.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_audio.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_audio_channel.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_audio_mixer.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_audio_volume.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_floppy.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_floppy_fifo.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_intcontroller.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_uart.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/userio.v"] \
+	[file normalize "${origin_dir}/CORE/src/vhdl/audio_filters.vhd"] \
 
+]
+add_files -norecurse -fileset  $obj $files
+
+
+set files [list \
+	[file normalize "${origin_dir}/CORE/src/vhdl/amiga_config.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/vhdl/adf_track_engine.vhd"] \
+	[file normalize "${origin_dir}/M2M/vhdl/memory/avm_cache.vhd"] \
+
+]
+add_files -norecurse -fileset  $obj $files
+foreach f $files {
+	set file_obj [get_files -of_objects [get_filesets sources_1] [list $f]]
+	set_property -name "file_type" -value "VHDL 2008" -objects $file_obj
+}
 
 
 # add_files -fileset sources_1 [glob ${origin_dir}/CORE/src/verilog/*.*v*]
