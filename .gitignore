@@ -23,7 +23,10 @@ CORE/m2m-rom/shell_fh_ptrs.asm
 CORE/load_bitstream.sh
 CORE/make_qasm.sh
 CORE/*.xpr
-CORE/Project_XPR/*.*
+CORE/Project_XPR/*.xpr
+CORE/Project_XPR/*.cache
+CORE/Project_XPR/*.hw
+CORE/Project_XPR/*.ip_user_files
 M2M/rom/*.lis
 M2M/rom/*.out
 M2M/rom/*.rom
