@@ -134,6 +134,7 @@ set files [list \
 	[file normalize "${origin_dir}/M2M/vhdl/ram_init.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/reset_manager.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/tdp_ram.vhd"] \
+	[file normalize "${origin_dir}/M2M/vhdl/qnice_csr.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/vdrives.vhd"]
 	]
 add_files -norecurse -fileset $obj $files
@@ -367,16 +368,31 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_intcontroller.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_uart.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/userio.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ciaa.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_int.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_timera.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_timerb.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_timerd.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ciab.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m68k_bridge.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_bankmapper.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_sram_bridge.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_syscontrol.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cart.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/gary.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/gayle.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ide.v"] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/audio_filters.vhd"] \
 
 ]
 add_files -norecurse -fileset  $obj $files
 
-
 set files [list \
 	[file normalize "${origin_dir}/CORE/src/vhdl/amiga_config.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/adf_track_engine.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/vhdl/adf_mount_wrapper.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/memory/avm_cache.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/bram.vhd"] \
 
 ]
 add_files -norecurse -fileset  $obj $files
