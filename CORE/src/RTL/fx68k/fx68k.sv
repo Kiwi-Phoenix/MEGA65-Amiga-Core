@@ -2477,7 +2477,8 @@ module uRom( input clk, input [UADDR_WIDTH-1:0] microAddr, output logic [UROM_WI
 		// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: path made relative to the
 		// Vivado synthesis run directory (CORE/CORE-Rx.runs/synth_1), following the
 		// C64MEGA65 precedent for ROM init files. Original: $readmemb("microrom.mem", uRam);
-		$readmemb("../../Minimig_MiSTerMEGA65/rtl/fx68k/microrom.mem", uRam);
+		// $readmemb("../../Minimig_MiSTerMEGA65/rtl/fx68k/microrom.mem", uRam);
+		$readmemb("microrom.mem", uRam);
 	end
 	
 	always_ff @( posedge clk) 
@@ -2490,7 +2491,8 @@ module nanoRom( input clk, input [NADDR_WIDTH-1:0] nanoAddr, output logic [NANO_
 	initial begin
 		// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: see microrom.mem comment above.
 		// Original: $readmemb("nanorom.mem", nRam);
-		$readmemb("../../Minimig_MiSTerMEGA65/rtl/fx68k/nanorom.mem", nRam);
+		// $readmemb("../../Minimig_MiSTerMEGA65/rtl/fx68k/nanorom.mem", nRam);
+		$readmemb("nanorom.mem", nRam);
 	end
 	
 	always_ff @( posedge clk) 

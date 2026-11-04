@@ -66,7 +66,7 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- down) and by CFG_FILE (the on-SD-card config filename further down). Update
 -- this one line when releasing a new version; make_release.py parses it and
 -- uses it as the official version string for that release.
-constant CORE_VERSION : string := "WIP-V2-B2";
+constant CORE_VERSION : string := "WIP-V2-B3";
 
 -- Never shown (WELCOME_ACTIVE is false), but WHS array position 0 must exist,
 -- so the welcome screen is a single line to keep the string ROM small.
@@ -647,6 +647,10 @@ constant OPTM_SIZE         : natural := 148; -- amount of items including empty 
 constant OPTM_DX           : natural := 23;
 constant OPTM_DY           : natural := 34;
 
+constant MAX_MENU_LINES    : natural := OPTM_SIZE;   -- Max Line = 254
+constant MAX_MENU_LINE_LEN : natural := OPTM_DX + 2; -- Related to OPTM_DX display width.  +2 for the newline chars.
+constant MAX_MENU_TEXT_LEN : natural := MAX_MENU_LINES * MAX_MENU_LINE_LEN;
+
 -- OSM bit positions (zero-based line numbers) are decoded in mega65.vhd via C_MENU_* constants:
 --   lines 13..15: Drives radio (C_MENU_DRIVES_*); how many Amiga units exist,
 --                 line 13 (one drive) is the default
@@ -935,6 +939,7 @@ function OPTM_DEP(mother : natural; item : natural) return natural is
 begin
    return OPTM_G_DEPENDENT + ((2 ** item) * 16#02000000#) + (mother * 16#00020000#);
 end function OPTM_DEP;
+
 function OPTM_DEP2(mother : natural; item_a : natural; item_b : natural) return natural is
 begin
    return OPTM_G_DEPENDENT + ((2 ** item_a + 2 ** item_b) * 16#02000000#) + (mother * 16#00020000#);
@@ -1143,6 +1148,47 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
 begin
 
 addr_decode : process(clk_i)
+   -- type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of integer range 0 to 2**OPTM_GTC- 1;
+   type line_array_t is array (0 to MAX_MENU_LINES-1) of string(1 to MAX_MENU_LINE_LEN);
+   type line_len_array_t is array (0 to MAX_MENU_LINES-1) of natural;
+   variable line_item  : line_array_t;
+   variable line_len   : line_len_array_t;    
+   variable line_grp   : OPTM_GTYPE;
+   variable total_used : natural := 0;
+
+   procedure menuline (lineIdx : in integer; 
+                        lineTxt : in string;
+                        lineGrp : in integer) is                               
+    begin
+        line_item(lineIdx)(1 to lineTxt'length+2) := lineTxt & "\n";
+        line_len(lineIdx) := lineTxt'length + 2;
+        line_grp(lineIdx) := lineGrp;           
+    end procedure menuline;
+
+   -- Flatten the menu items into a single string for streaming the output
+   function menuitems_flatten (
+    item_cnt : natural;
+    ln_item  : line_array_t;
+    ln_used  : line_len_array_t
+      ) return string is
+    variable bval     : string(1 to MAX_MENU_TEXT_LEN);
+    variable writepos : natural := 1;
+   begin
+    -- Copy only the used portion of each line
+    for line in 0 to item_cnt-1 loop
+        for col in 1 to ln_used(line) loop
+            exit when writepos > bval'right;
+            bval(writepos) := ln_item(line)(col);
+            writepos       := writepos + 1;
+        end loop;
+    end loop;
+
+    return bval;
+   end function menuitems_flatten;
+
+
+
+
    -- return ASCII value of given string at the position defined by index (zero-based)
    pure function str2data(str : string; index : integer) return std_logic_vector is
    variable strpos : integer;
@@ -1204,6 +1250,69 @@ addr_decode : process(clk_i)
 
 begin
 
+-- Define menu lines
+menuline(  0, " Amiga 500"             , OPTM_G_TEXT + OPTM_G_HEADLINE);  
+menuline(  1, ""                       , OPTM_G_LINE);
+menuline(  2, " df0:%s"                , OPTM_G_ADF0 + OPTM_G_LOAD_ROM + OPTM_G_START + OPTM_DEP(OPTM_G_DF0MODE, 0));
+menuline(  3, " df0:Hardware Floppy   ", OPTM_G_TEXT + OPTM_DEP(OPTM_G_DF0MODE, 1));
+menuline(  4, " df1:%s"                , OPTM_G_ADF1 + OPTM_G_LOAD_ROM + OPTM_DEP(OPTM_G_DF1MODE, 0));
+menuline(  5, " df1:Hardware Floppy   ", OPTM_G_TEXT + OPTM_DEP(OPTM_G_DF1MODE, 1));
+menuline(  6, " df2:%s"                , OPTM_G_ADF2 + OPTM_G_LOAD_ROM + OPTM_DEP(OPTM_G_DF2MODE, 0));
+menuline(  7, " df2:Hardware Floppy   ", OPTM_G_TEXT + OPTM_DEP(OPTM_G_DF2MODE, 1));
+menuline(  8, " Drive Settings"        , OPTM_G_SUBMENU);
+   menuline(  9, " Drive Settings"        , OPTM_G_TEXT + OPTM_G_HEADLINE);
+   menuline( 10, ""                       , OPTM_G_LINE);
+   menuline( 11, " Drives"                , OPTM_G_TEXT + OPTM_G_HEADLINE);
+   menuline( 12, ""                       , OPTM_G_LINE);
+   menuline( 13, " 1"                     , OPTM_G_DRIVES + OPTM_G_STDSEL);
+   menuline( 14, " 2"                     , OPTM_G_DRIVES);
+   menuline( 15, " 3"                     , OPTM_G_DRIVES);
+   menuline( 16, ""                       , OPTM_G_LINE);
+   menuline( 17, " Drive df0"             , OPTM_G_TEXT + OPTM_G_HEADLINE);
+   menuline( 18, ""                       , OPTM_G_LINE);
+   menuline( 19, " Disk Image"            , OPTM_G_DF0MODE + OPTM_G_STDSEL);
+   menuline( 20, " Hardware Floppy"       , OPTM_G_DF0MODE);
+   menuline( 21, ""                       , OPTM_G_LINE);
+   menuline( 22, " Drive df1"             , OPTM_G_TEXT + OPTM_G_HEADLINE);
+   menuline( 23, ""                       , OPTM_G_LINE);
+   menuline( 24, " Disk Image"            , OPTM_G_DF1MODE + OPTM_DEP2(OPTM_G_DRIVES, 1, 2));
+   menuline( 25, " Hardware Floppy"       , OPTM_G_DF1MODE + OPTM_DEP2(OPTM_G_DRIVES, 1, 2));
+   menuline( 26, " Off"                   , OPTM_G_DF1MODE + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_DRIVES, 0));
+   menuline( 27, ""                       , OPTM_G_LINE);
+   menuline( 28, " Drive df2"             , OPTM_G_TEXT + OPTM_G_HEADLINE);
+   menuline( 29, ""                       , OPTM_G_LINE);
+   menuline( 30, " Disk Image"            , OPTM_G_DF2MODE+ OPTM_DEP(OPTM_G_DRIVES, 2));
+   menuline( 31, " Hardware Floppy"       , OPTM_G_DF2MODE + OPTM_DEP(OPTM_G_DRIVES, 2));
+   menuline( 32, " Off"                   , OPTM_G_DF2MODE + OPTM_G_STDSEL + OPTM_DEP2(OPTM_G_DRIVES, 0, 1));
+   menuline( 33, ""                       , OPTM_G_LINE);
+   menuline( 34, " Back to main menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU);
+menuline( 35, ""                       , OPTM_G_LINE);
+menuline( 36, " Display"               , OPTM_G_TEXT + OPTM_G_HEADLINE);
+menuline( 37, ""                       , OPTM_G_LINE);
+menuline( 38, " HDMI: %s"              , OPTM_G_SUBMENU);
+   menuline( 39, " HDMI Settings"         , OPTM_G_TEXT + OPTM_G_HEADLINE);
+   menuline( 40, ""                       , OPTM_G_LINE);
+   menuline( 41, " 720p 50 Hz 16:9"       , OPTM_G_HDMI + OPTM_G_STDSEL);
+   menuline( 42, " 576p 50 Hz 4:3"        , OPTM_G_HDMI);
+   menuline( 43, " 576p 60 Hz 5:4"        , OPTM_G_HDMI);
+   menuline( 44, ""                       , OPTM_G_LINE);
+   menuline( 45, " DVI (no sound)"        , OPTM_G_HDMIDVI + OPTM_G_SINGLESEL);
+   menuline( 46, ""                       , OPTM_G_LINE);
+   menuline( 47, " Back to main menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU);
+menuline( 48, " HDMI: %s"              , OPTM_G_SUBMENU);
+menuline( 49, " HDMI Filter"           , OPTM_G_SUBMENU);
+
+
+
+-- Count the total number of characters used in all menu lines
+-- Used to avoid sending more characters than necessary, i.e. blank trailing spaces in the menu list
+total_used := 0;
+for i in 0 to MAX_MENU_LINES-1 loop
+   total_used := total_used + line_len(i);
+end loop;
+
+
+
    if falling_edge(clk_i) then
 
       index := to_integer(unsigned(address_i(11 downto 0)));
@@ -1242,9 +1351,11 @@ begin
             when SEL_CFG_FILE          => data_o <= str2data(CFG_FILE, index);
             when SEL_CORENAME          => data_o <= str2data(CORENAME, index);
             when SEL_OPTM_ITEMS        => data_o <= str2data(OPTM_ITEMS, index);
+            -- when SEL_OPTM_ITEMS        => data_o <= str2data(menuitems_flatten(OPTM_SIZE, line_item, line_len)(1 to total_used), index);            
             when SEL_OPTM_MOUNT_STR    => data_o <= str2data(OPTM_S_MOUNT, index);
             when SEL_OPTM_CRTROM_STR   => data_o <= str2data(OPTM_S_CRTROM, index);
             when SEL_OPTM_SAVING_STR   => data_o <= str2data(OPTM_S_SAVING, index);
+            
             when SEL_OPTM_GROUPS       => data_o <= std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(15)) &
                                                     std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(14)) & "0" &
                                                     std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(12)) & "0000" &
@@ -1256,8 +1367,22 @@ begin
             when SEL_OPTM_HELP         => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(13));
             when SEL_OPTM_SINGLESEL    => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(15));
             when SEL_OPTM_CRTROM       => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(16));
+            
+
+            -- when SEL_OPTM_GROUPS       => data_o <= std_logic(to_unsigned(line_grp(index), OPTM_GTC)(15)) &
+            --                                         std_logic(to_unsigned(line_grp(index), OPTM_GTC)(14)) & "0" &
+            --                                         std_logic(to_unsigned(line_grp(index), OPTM_GTC)(12)) & "0000" &
+            --                                         std_logic_vector(to_unsigned(line_grp(index), OPTM_GTC)(7 downto 0));
+            -- when SEL_OPTM_STDSEL       => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(8));
+            -- when SEL_OPTM_LINES        => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(9));
+            -- when SEL_OPTM_START        => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(10));
+            -- when SEL_OPTM_MOUNT_DRV    => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(11));
+            -- when SEL_OPTM_HELP         => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(13));
+            -- when SEL_OPTM_SINGLESEL    => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(15));
+            -- when SEL_OPTM_CRTROM       => data_o <= x"000" & "000" & std_logic(to_unsigned(line_grp(index), OPTM_GTC)(16));
+            
             when SEL_OPTM_ICOUNT       => data_o <= x"00" & std_logic_vector(to_unsigned(OPTM_SIZE, 8));
-            when SEL_OPTM_DIMENSIONS   => data_o <= getDXDY(OPTM_DX, OPTM_DY, index);
+            when SEL_OPTM_DIMENSIONS   => data_o <= getDXDY(OPTM_DX, OPTM_DY, index);            
 
             -- Smart dependencies (M2M-UPSTREAM osm-deps). Index 4095 is the feature
             -- probe: a config.vhd without this arm falls through to "when others =>

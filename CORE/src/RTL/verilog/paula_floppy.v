@@ -107,6 +107,45 @@ module paula_floppy
 	output        fdd_led,			//disk activity LED, active when DMA is on
 	input	[1:0]   floppy_drives,	//floppy drive number
 
+	// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support.
+	// One drive unit can be backed by the MEGA65's internal floppy drive. The
+	// four status lines towards CIA-A are open-collector AND terms across the
+	// drives, so for the unit in phys_mask the term of the simulated drive is
+	// replaced by the conditioned level of the real pin (still gated by the
+	// /SEL of that unit, as a real drive gates its outputs on SELECT). The real
+	// INDEX is edge-injected into the CIA-B FLAG source. With phys_mask = 0
+	// every expression reduces bit-exactly to the upstream logic. See AExp's
+	// doc/developers/hardware-floppy.md, section 4.7 (The CIA side: status
+	// lines, ready, index).
+	input   [3:0] phys_mask,      // one-hot: which unit is the physical drive (0000 = none)
+	input         phys_change_n,  // conditioned real /DSKCHG level (active low)
+	input         phys_wprot_n,   // conditioned real /WPROT level (active low)
+	input         phys_track0_n,  // conditioned real /TRK0 level (active low)
+	input         phys_ready_n,   // synthesized real /RDY level (active low)
+	input         phys_index,     // qualified real INDEX level (ms-wide, active high)
+	output  [3:0] motor_on_o,     // per-unit latched motor state (sources the real MOTEA)
+	output [15:0] fdd_dsig,       // diagnostic: XOR of the first 1024 words stored per
+	output  [7:0] fdd_datt,       // track-read attempt + the attempt counter (see below)
+	output [15:0] fdd_dc64,       // diagnostic: checkpoint prefixes of the same
+	output [15:0] fdd_dc256,      // signature after 64 / 256 stored words
+	output [127:0] fdd_dtap,      // diagnostic: the first 8 stored words of the attempt
+	output        fdd_dws,        // diagnostic: live ADKCON WORDSYNC level
+
+	// MiSTer2MEGA65 (AExp Amiga 500 port), August 2026: the DSKBYTR
+	// observation surface for Rob Northen Copylock, which times the disk by
+	// polling DSKBYTR. The upstream DSKBYTR is a constant stub (BYTEREADY and
+	// WORDEQUAL always set, data byte 0x00): enough for DMA loaders, but the
+	// Copylock loader measures no timing difference and hangs. obs_word/obs_stb
+	// carry the word stream of the real drive at true flux pace (tapped in
+	// main.vhd where the track engine pops the front-end FIFO); the block at
+	// dskbytr below builds a faithful DSKBYTR from it while the physical unit
+	// is the selected, motor-on drive and obs_legacy = 0. Every other read
+	// returns the upstream stub. See AExp's doc/developers/hardware-floppy.md,
+	// section 5 (Copylock and the DSKBYTR observation surface).
+	input  [15:0] obs_word,       // reconstructed word from the real drive
+	input         obs_stb,        // 1-clk pulse: a new obs_word arrived (clk domain)
+	input         obs_legacy,     // 1 = disable the observation surface (A/B: revert to the stub)
+
 	// fifo / track display
 	output  [7:0] trackdisp,
 	output [13:0] secdisp,
@@ -287,7 +326,19 @@ always @(posedge clk) begin
 end
     
 // disk index pulses output
-assign index = |(~_sel & motor_on) & ~|rpm_pulse_cnt & sof;
+// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support.
+// The simulated 300 RPM index serves only the simulated units; the physical
+// unit contributes its real index instead, edge-detected in the clk7_en grid
+// (CIA-B FLAG is a negative-edge interrupt on real silicon; cia_int latches
+// the level once per clk7 tick, so a one-tick pulse reproduces edge
+// semantics), gated like the simulated one on "unit selected + motor on".
+//assign index = |(~_sel & motor_on) & ~|rpm_pulse_cnt & sof;  // (original)
+reg phys_index_del;
+always @(posedge clk) begin
+  if (clk7_en) phys_index_del <= phys_index;
+end
+assign index = (|(~_sel & motor_on & ~phys_mask) & ~|rpm_pulse_cnt & sof) |
+               (|(~_sel & motor_on &  phys_mask) & phys_index & ~phys_index_del);
 	
 //--------------------------------------------------------------------------------------
 //data out multiplexer
@@ -375,11 +426,24 @@ always @(posedge clk) begin
 end
 
 //_ready,_track0 and _change signals
-assign _change = &(_sel | _disk_change);
+// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support.
+// Per-unit source substitution (see the port comment). The AND terms model
+// the open-collector bus of a real Amiga: each drive contributes its level
+// only while its /SEL is asserted. phys_mask = 0 -> bit-exact originals.
+//assign _change = &(_sel | _disk_change);   // (original)
+//assign _wprot = &(_sel | disk_writable);   // (original)
+wire [3:0] chg_src_n = (~phys_mask & _disk_change ) | (phys_mask & {4{phys_change_n}});
+wire [3:0] wp_src_n  = (~phys_mask & disk_writable) | (phys_mask & {4{phys_wprot_n}});
+assign _change = &(_sel | chg_src_n);
 
-assign _wprot = &(_sel | disk_writable);
+assign _wprot = &(_sel | wp_src_n);
 
-assign  _track0 =&(_selx | _dsktrack0);
+// the selected unit decides the track0 source: the real /TRK0 sensor for the
+// physical unit (trackdisk recalibrates against it; the simulated counter
+// can disagree with the real head position), the simulated counter else
+//assign  _track0 =&(_selx | _dsktrack0);    // (original)
+wire cur_track0_n = phys_mask[sel] ? phys_track0_n : _dsktrack0;
+assign  _track0 = _selx | cur_track0_n;
 
 //track control
 assign track = {dsktrack[sel],~side};
@@ -404,15 +468,111 @@ assign dsktrack79 = dsktrack[sel]==82;
 // drive _ready signal control
 // Amiga DD drive activates _ready whenever _sel is active and motor is off
 // or whenever _sel is active, motor is on and there is a disk inserted (not implemented - _ready is active when _sel is active)
-assign _ready   = (_sel[3] | ~(drives[1] & drives[0])) 
-        & (_sel[2] | ~drives[1]) 
-        & (_sel[1] | ~(drives[1] | drives[0])) 
-        & (_sel[0]);
+// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support.
+// Rewritten as the same per-unit AND-reduce as the other status lines, so
+// the synthesized /RDY of the physical unit (motor off = ready for the
+// drive-ID protocol; motor on = real spin-up gate) substitutes cleanly. The
+// vrdy_n vector reproduces the original drives-count gating bit-exactly.
+//assign _ready   = (_sel[3] | ~(drives[1] & drives[0]))
+//        & (_sel[2] | ~drives[1])
+//        & (_sel[1] | ~(drives[1] | drives[0]))
+//        & (_sel[0]);                          // (original)
+wire [3:0] vrdy_n = { ~(drives[1] & drives[0]), ~drives[1], ~(drives[1] | drives[0]), 1'b0 };
+wire [3:0] rdy_src_n = (~phys_mask & vrdy_n) | (phys_mask & {4{phys_ready_n}});
+assign _ready = &(_sel | rdy_src_n);
+
+// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: export the per-unit motor
+// latches. The entry of the physical unit drives the real MOTEA pin: a PC
+// mechanism has a dedicated per-drive motor line, and the latch is the state
+// a real Amiga drive keeps internally after the /SEL-edge motor protocol.
+assign motor_on_o = motor_on;
 
 //--------------------------------------------------------------------------------------
 
 //disk data byte and status read
-assign dskbytr = reg_address_in[8:1]==DSKBYTR[8:1] ? {1'b1,(trackrd|trackwr),dsklen[14],5'b1_0000,8'h00} : 16'h00_00;
+//
+// MiSTer2MEGA65 (AExp Amiga 500 port), August 2026: DSKBYTR observation
+// surface (see the obs_word/obs_stb port comment). obs_gate is true only
+// while the physical drive is the selected, motor-on unit and the A/B revert
+// bit is clear; then DSKBYTR returns a faithful BYTEREADY / WORDEQUAL / data
+// byte synthesized from the reconstructed word stream of the real drive.
+// When the gate is low (Disk Image read, no physical drive, or
+// obs_legacy=1) the expression is the original constant stub, byte for byte:
+//   assign dskbytr = reg_address_in[8:1]==DSKBYTR[8:1] ?
+//                    {1'b1,(trackrd|trackwr),dsklen[14],5'b1_0000,8'h00} : 16'h00_00; (original)
+wire obs_gate = |(phys_mask & ~_sel & motor_on) & ~obs_legacy;
+
+// The CPU DSKBYTR read access presents its address on the RGA bus for one
+// CCK period; obs_rd_end (falling edge of the address match) fires once at
+// the end of the access, so a read returns the current byte and only then
+// advances to the next: clear-on-read without disturbing the value the CPU
+// is latching this cycle.
+reg        obs_rd_d   = 1'b0;
+wire       obs_rd_lvl = (reg_address_in[8:1]==DSKBYTR[8:1]);
+wire       obs_rd_end = obs_rd_d & ~obs_rd_lvl;
+
+reg [15:0] obs_wordq  = 16'h0000;   // the latched word whose two bytes we emit
+reg  [7:0] obs_byte   = 8'h00;      // the byte currently presented at DSKBYTR[7:0]
+reg        obs_dskbyt = 1'b0;       // BYTEREADY: a byte is waiting to be read
+reg        obs_wordeq = 1'b0;       // WORDEQUAL: obs_wordq matches DSKSYNC
+reg        obs_have   = 1'b0;       // an emitted byte is still pending a read
+reg        obs_lo     = 1'b0;       // 0 = high byte pending, 1 = low byte pending
+
+always @(posedge clk) begin
+  obs_rd_d <= obs_rd_lvl;
+  if (reset) begin
+    obs_wordq <= 16'h0000; obs_byte <= 8'h00;
+    obs_dskbyt <= 1'b0; obs_wordeq <= 1'b0; obs_have <= 1'b0; obs_lo <= 1'b0;
+  end else if (obs_gate) begin
+    if (obs_stb) begin
+      // a fresh word from the real drive (arrives at true flux pace).
+      // Newest wins if a previous byte was still pending, which cannot happen
+      // in the real-time PIO flow (words ~32 us apart, CPU reads in ~2.5 us).
+      obs_wordq  <= obs_word;
+      obs_wordeq <= (obs_word == dsksync);
+      if (wordsync & (obs_word == dsksync)) begin
+        // WORDSYNC=1: a real Paula reframes at the sync match and swallows
+        // the sync word, so the first byte delivered after WORDEQUAL is the
+        // first byte after the sync. Announce WORDEQUAL only and enqueue
+        // nothing, so the bytes of the next word become buffer[0]. The
+        // Copylock sector routine depends on this: it requires the first
+        // stored word to be the MFM-encoded sector index (the word after the
+        // sync) and retries forever otherwise. Under WORDSYNC=0 the sync word
+        // is delivered like any other (below).
+        obs_byte   <= 8'h00;
+        obs_dskbyt <= 1'b0;
+        obs_have   <= 1'b0;
+        obs_lo     <= 1'b0;
+      end else begin
+        obs_byte   <= obs_word[15:8];   // raw MFM high byte first
+        obs_dskbyt <= 1'b1;
+        obs_have   <= 1'b1;
+        obs_lo     <= 1'b0;
+      end
+    end else if (obs_rd_end) begin
+      // CPU has just read DSKBYTR: clear BYTEREADY, present the next byte.
+      if (obs_have & ~obs_lo) begin
+        obs_byte   <= obs_wordq[7:0];  // raw MFM low byte second
+        obs_dskbyt <= 1'b1;
+        obs_lo     <= 1'b1;
+      end else begin
+        obs_dskbyt <= 1'b0;            // both bytes consumed - wait for next word
+        obs_wordeq <= 1'b0;
+        obs_have   <= 1'b0;
+      end
+    end
+  end else begin
+    // gate closed: park the surface so a later engagement starts clean
+    obs_dskbyt <= 1'b0; obs_wordeq <= 1'b0; obs_have <= 1'b0; obs_lo <= 1'b0;
+  end
+end
+
+wire [15:0] dskbytr_obs = {obs_dskbyt, (trackrd|trackwr), dsklen[14], obs_wordeq, 4'b0000, obs_byte};
+
+assign dskbytr = reg_address_in[8:1]==DSKBYTR[8:1] ?
+                 (obs_gate ? dskbytr_obs
+                           : {1'b1,(trackrd|trackwr),dsklen[14],5'b1_0000,8'h00})
+                 : 16'h00_00;
 
 //disk sync register
 always @(posedge clk) begin
@@ -512,8 +672,58 @@ always @(posedge clk) begin
   end
 end
 
+// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: store signature for the
+// Hardware Floppy diagnostics (physical_fdd_diag). Per track-read attempt
+// (re-armed on the rising edge of trackrd) it XORs the first 1024 words
+// written into the read FIFO, with checkpoints after 64 and 256 words and a
+// copy of the first 8 words. For the Hardware Floppy the track engine
+// serves from the DSKSYNC word on and signs the same 1024 words on its side
+// of the io channel. Under WORDSYNC=0, as trackdisk sets it, Paula stores
+// from the first served word, so the two windows match and equal signatures
+// show that no word was lost or altered in between; under WORDSYNC=1 Paula
+// drops the sync word and the windows are one word apart. Diagnostic only:
+// nothing functional reads these registers. See AExp's
+// doc/developers/hardware-floppy.md, section 8.3 (Reading a dump).
+reg [15:0] dsig_acc  = 16'd0;
+reg [15:0] dsig_last = 16'd0;
+reg [15:0] dsig_c64  = 16'd0;
+reg [15:0] dsig_c256 = 16'd0;
+reg [127:0] dsig_tap = 128'd0;
+reg [10:0] dsig_cnt  = 11'd0;
+reg  [7:0] dsig_att  = 8'd0;
+reg        dsig_trd  = 1'b0;
+always @(posedge clk) begin
+  if (clk7_en) begin
+    dsig_trd <= trackrd;
+    if (trackrd & ~dsig_trd) begin
+      dsig_acc  <= 16'd0;
+      dsig_cnt  <= 11'd0;
+      dsig_c64  <= 16'd0;
+      dsig_c256 <= 16'd0;
+      dsig_att  <= dsig_att + 8'd1;
+    end else if (fifo_wr & ~fifo_full & trackrd & (dsig_cnt != 11'd1024)) begin
+      dsig_acc <= dsig_acc ^ rx_data[15:0];
+      dsig_cnt <= dsig_cnt + 11'd1;
+      if (dsig_cnt < 11'd8)
+        dsig_tap[{dsig_cnt[2:0], 4'b0000} +: 16] <= rx_data[15:0];
+      if (dsig_cnt == 11'd63)
+        dsig_c64 <= dsig_acc ^ rx_data[15:0];
+      if (dsig_cnt == 11'd255)
+        dsig_c256 <= dsig_acc ^ rx_data[15:0];
+      if (dsig_cnt == 11'd1023)
+        dsig_last <= dsig_acc ^ rx_data[15:0];
+    end
+  end
+end
+assign fdd_dsig  = dsig_last;
+assign fdd_datt  = dsig_att;
+assign fdd_dc64  = dsig_c64;
+assign fdd_dc256 = dsig_c256;
+assign fdd_dtap  = dsig_tap;
+assign fdd_dws   = wordsync;
+
 assign fifo_reset = reset | ~dmaen;
-		
+
 //disk fifo / trackbuffer
 paula_floppy_fifo db1
 (

@@ -25,6 +25,9 @@ module ciab
   output   [7:0] data_out,  // CPU data bus output
   input   tick,             // TOD tick input (50/60 Hz)
   input   eclk,             // E clock (system clock / 10)
+  // MiSTer2MEGA65 (AExp Amiga 500 port), October 2026: backport of upstream
+  // MiSTer commit b013ce3 (PR #230).
+  input   cnt_in,           // CNT pin input
   input   flag,             // FLAG input (disk index pulse)
   output   irq,             // Interrupt request (INT6)
 
@@ -253,6 +256,7 @@ cia_timera tmra
   .data_in(data_in),
   .data_out(tmra_out),
   .eclk(eclk),
+  .cnt(cnt_in),
   .tmra_ovf(tmra_ovf),
   .irq(ta)
 );
@@ -270,6 +274,7 @@ cia_timerb tmrb
   .data_in(data_in),
   .data_out(tmrb_out),
   .eclk(eclk),
+  .cnt(cnt_in),
   .tmra_ovf(tmra_ovf),
   .irq(tb)
 );

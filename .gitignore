@@ -27,6 +27,8 @@ CORE/Project_XPR/*.xpr
 CORE/Project_XPR/*.cache
 CORE/Project_XPR/*.hw
 CORE/Project_XPR/*.ip_user_files
+CORE/Project_XPR/*.runs
+CORE/Project_XPR/*.sim
 M2M/rom/*.lis
 M2M/rom/*.out
 M2M/rom/*.rom

@@ -145,6 +145,7 @@ foreach f $files {
 
 set files [list \
 	[file normalize "${origin_dir}/M2M/vhdl/av_pipeline/analog_pipeline.vhd"] \
+	[file normalize "${origin_dir}/M2M/vhdl/av_pipeline/analog_positioner.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/av_pipeline/ascal.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/av_pipeline/av_pipeline.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/av_pipeline/clk_synthetic_enable.vhd"] \
@@ -266,13 +267,13 @@ foreach f $files {
 	set_property -name "file_type" -value "VHDL 2008" -objects $file_obj
 }
 
+#[file normalize "${origin_dir}/M2M/QNICE/vhdl/env1_globals.vhd"]
 set files [list \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/basic_uart.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/bus_uart.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/byte_bram.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/cycle_counter.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/EAE.vhd"] \
-	[file normalize "${origin_dir}/M2M/QNICE/vhdl/env1_globals.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/fifo.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/kbd_constants.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/sd_spi.vhd"] \
@@ -283,7 +284,9 @@ set files [list \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/alu_shifter.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/block_rom.vhd"] \
 	[file normalize "${origin_dir}/M2M/QNICE/vhdl/block_ram.vhd"] \
-	[file normalize "${origin_dir}/M2M/QNICE/vhdl/tools.vhd"]
+	[file normalize "${origin_dir}/M2M/QNICE/vhdl/tools.vhd"] \
+	[file normalize "${origin_dir}/M2M/QNICE/vhdl/cpu_constants.vhd"] \
+
 	]
 add_files -norecurse -fileset $obj $files
 foreach f $files {
@@ -295,9 +298,9 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/vhdl/clk.vhd" ] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/keyboard.vhd" ] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/main.vhd" ] \
-	[file normalize "${origin_dir}/CORE/src/vhdl/mega65.vhd" ] \
-	[file normalize "${origin_dir}/CORE/src/vhdl/config.vhd" ] \
-	[file normalize "${origin_dir}/CORE/src/vhdl/globals.vhd" ]
+	[file normalize "${origin_dir}/CORE/vhdl/mega65.vhd" ] \
+	[file normalize "${origin_dir}/CORE/vhdl/config.vhd" ] \
+	[file normalize "${origin_dir}/CORE/vhdl/globals.vhd" ]
 	]
 add_files -norecurse -fileset $obj $files
 foreach f $files {
@@ -330,6 +333,8 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/amiga_clk.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cpu_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68k.sv"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/microrom.mem"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/nanorom.mem"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/uaddrPla.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68kAlu.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m65.v"] \
