@@ -244,6 +244,10 @@ M2M$SYS_CORE_V_BP   .EQU 0x7008     ; vertical back porch
 M2M$SYS_CORE_V_FP   .EQU 0x7009     ; vertical front porch
 M2M$SYS_CORE_H_FREQ .EQU 0x700A     ; horizontal frequency in Hz
 
+; M2M-UPSTREAM screen-center (AExp 2026-07-08): core video flags register
+M2M$SYS_CORE_FLAGS  .EQU 0x700B     ; core video flags (read-only)
+M2M$SYS_CORE_FL_INT .EQU 0x0001     ; SYS_CORE_FLAGS bit 0: input is interlaced
+
 ; ----------------------------------------------------------------------------
 ; Static Shell configuration data (config.vhd): Selectors and addresses
 ; ----------------------------------------------------------------------------
@@ -270,6 +274,10 @@ M2M$CFG_OPTM_SSTR   .EQU 0x030A     ; Saving string to display instead of %s
 M2M$CFG_OPTM_HELP   .EQU 0x0310     ; Menu item = show a help menu
 M2M$CFG_OPTM_CRTROM .EQU 0x0311     ; Menu item = manually load CRT/ROM
 M2M$CFG_OPTM_CRSTR  .EQU 0x0312     ; CRT/ROM load str. to show instead of %s
+M2M$CFG_OPTM_DEPS   .EQU 0x0313     ; Per-line menu dependency word (OPTM_DEP);
+                                    ; index 4095 = feature probe, see
+                                    ; OPTM_DEPS_PROBE in options.asm.
+                                    ; M2M-UPSTREAM osm-deps (AExp 2026-08-02)
 
 ; M2M$CFG_WHS
 

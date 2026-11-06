@@ -929,8 +929,23 @@ HANDLE_IO       SYSCALL(enter, 1)
                 MOVE    R1, @R0                 ; remember new status
                 MOVE    1, @R2                  ; set "changed" flag
 
+                ; M2M-UPSTREAM core-io-hook (AExp 2026-07-05): HANDLE_CORE_IO
+                ; is a mandatory callback function (like SUBMENU_SUMMARY,
+                ; PREP_START, etc.) that gives the core-specific firmware a
+                ; time slice in every HANDLE_IO iteration, that is in the
+                ; Shell main loop and in all blocking wait loops that poll
+                ; HANDLE_IO (OSM, file browser, help screens). It is meant for
+                ; background tasks such as write-back caches of core-specific
+                ; storage devices outside the vdrives system. Contract:
+                ; preserve all registers (SYSCALL enter/leave); return quickly,
+                ; because this is cooperative multitasking; may change the
+                ; active RAMROM device and window (as HANDLE_IO itself does).
+                ; It runs after the SD card change detection above, so
+                ; SD_CHANGED is current.
+_HANDLE_IO_0    RSUB    HANDLE_CORE_IO, 1
+
                 ; Loop through all VDRIVES (if any) and check for requests
-_HANDLE_IO_0    XOR     R0, R0                  ; R0: number of virtual drive
+                XOR     R0, R0                  ; R0: number of virtual drive
                 MOVE    VDRIVES_NUM, R1
                 MOVE    @R1, R1                 ; R1: amount of vdrives
                 RBRA    _HANDLE_IO_RET, Z       ; skip, if no VDRIVES

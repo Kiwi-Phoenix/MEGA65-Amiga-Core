@@ -309,6 +309,10 @@ architecture synthesis of mega65_r5 is
    signal video_hs               : std_logic;
    signal video_hblank           : std_logic;
    signal video_vblank           : std_logic;
+   signal video_fl               : std_logic;   -- M2M-UPSTREAM interlace (AExp 2026-07-04)
+   signal osm_key_a              : integer range 0 to 79;  -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
+   signal osm_key_b              : integer range 0 to 79;  -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
+   signal osm_combo              : std_logic;              -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
 
    -- Joysticks and Paddles
    signal main_joy1_up_n_in      : std_logic;
@@ -532,16 +536,16 @@ begin
    eth_reset_o           <= '1';
    eth_txd_o             <= (others => '0');
    eth_txen_o            <= '0';
-   f_density_o           <= '1';
-   f_motora_o            <= '1';
+   -- M2M-UPSTREAM floppy-pins (AExp 2026-07-26): the drive A pins of the
+   -- internal floppy connector are routed into MEGA65_Core for the Hardware
+   -- Floppy: f_density/f_motora/f_selecta/f_side1/f_stepdir/f_step, the write
+   -- pins f_wdata/f_wgate and the five inputs. The core drives f_wdata and
+   -- f_wgate from physical_fdd_writer; both idle high (inactive), and WGATE
+   -- opens only while, among other conditions, the write-protect tab of the
+   -- disk reads writable. Drive B stays tied inactive: the core uses drive A
+   -- only.
    f_motorb_o            <= '1';
-   f_selecta_o           <= '1';
    f_selectb_o           <= '1';
-   f_side1_o             <= '1';
-   f_stepdir_o           <= '1';
-   f_step_o              <= '1';
-   f_wdata_o             <= '1';
-   f_wgate_o             <= '1';
    joystick_5v_disable_o <= '0'; -- Enable 5V power supply to joysticks
    led_g_n_o             <= '1'; -- Off
    led_r_n_o             <= '1'; -- Off
@@ -664,6 +668,10 @@ begin
       video_hs_i              => video_hs,
       video_hblank_i          => video_hblank,
       video_vblank_i          => video_vblank,
+      video_fl_i              => video_fl,     -- M2M-UPSTREAM interlace (AExp 2026-07-04)
+      osm_key_a_i             => osm_key_a,    -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
+      osm_key_b_i             => osm_key_b,    -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
+      osm_combo_i             => osm_combo,    -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
       main_joy1_up_n_o        => main_joy1_up_n_in,
       main_joy1_down_n_o      => main_joy1_down_n_in,
       main_joy1_left_n_o      => main_joy1_left_n_in,
@@ -834,6 +842,10 @@ begin
          video_hs_o              => video_hs,
          video_hblank_o          => video_hblank,
          video_vblank_o          => video_vblank,
+         video_fl_o              => video_fl,  -- M2M-UPSTREAM interlace (AExp 2026-07-04)
+         osm_key_a_o             => osm_key_a,  -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
+         osm_key_b_o             => osm_key_b,  -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
+         osm_combo_o             => osm_combo,  -- M2M-UPSTREAM osm-hotkey (AExp 2026-07-10)
 
          -- Audio output (Signed PCM)
          main_audio_left_o       => main_audio_l,
@@ -910,6 +922,22 @@ begin
          iec_srq_en_o            => iec_srq_en,
          iec_srq_n_i             => iec_srq_n_i,
          iec_srq_n_o             => iec_srq_n_o,
+
+         -- M2M-UPSTREAM floppy-pins (AExp 2026-07-26): MEGA65 internal
+         -- floppy drive (Hardware Floppy, read and write)
+         f_wdata_o               => f_wdata_o,
+         f_wgate_o               => f_wgate_o,
+         f_motora_o              => f_motora_o,
+         f_selecta_o             => f_selecta_o,
+         f_side1_o               => f_side1_o,
+         f_stepdir_o             => f_stepdir_o,
+         f_step_o                => f_step_o,
+         f_density_o             => f_density_o,
+         f_index_i               => f_index_i,
+         f_track0_i              => f_track0_i,
+         f_writeprotect_i        => f_writeprotect_i,
+         f_rdata_i               => f_rdata_i,
+         f_diskchanged_i         => f_diskchanged_i,
 
          -- C64 Expansion Port (aka Cartridge Port)
          cart_en_o               => cart_en,      -- Enable port, active high

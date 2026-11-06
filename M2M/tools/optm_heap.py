@@ -15,7 +15,7 @@
 #
 # by sy2002 in April 2023
 
-OPTM_DX = 25
+OPTM_DX = 23
 
 import sys
 
