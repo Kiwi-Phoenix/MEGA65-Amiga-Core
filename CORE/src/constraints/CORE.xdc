@@ -115,4 +115,3 @@ set_multicycle_path -setup -from [get_pins CORE/i_main/i_cpu_wrapper/cpu_inst_o/
 set_multicycle_path -hold  -from [get_pins CORE/i_main/i_cpu_wrapper/cpu_inst_o/Ir*/C] -to [get_pins CORE/i_main/i_cpu_wrapper/cpu_inst_o/nanoAddr_reg*/D] 1
 set_multicycle_path -hold  -from [get_pins CORE/i_main/i_cpu_wrapper/cpu_inst_o/Ir*/C] -to [get_pins CORE/i_main/i_cpu_wrapper/cpu_inst_o/microAddr_reg*/D] 1
 
-

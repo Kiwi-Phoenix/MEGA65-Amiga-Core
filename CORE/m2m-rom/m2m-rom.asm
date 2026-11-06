@@ -2698,7 +2698,8 @@ RTC_LAST_MIN    .BLOCK 1                        ; last internal minute seen by
 ; The fourth per-item array and the 20th structure word belong to the menu
 ; dependencies (M2M-UPSTREAM osm-deps); the three manual ROMs are the mount
 ; lines of the three simulated floppy drives.
-MENU_HEAP_SIZE  .EQU 2336
+; MENU_HEAP_SIZE  .EQU 2336
+MENU_HEAP_SIZE  .EQU 2560
 
 #ifndef RELEASE
 
@@ -2708,13 +2709,15 @@ MENU_HEAP_SIZE  .EQU 2336
 ; the ROM file
 ; The debug build uses a combined heap (HEAP_SIZE + MENU_HEAP_SIZE) of 7040
 ; words; the stack check of the release layout is explained further below.
-HEAP_SIZE       .EQU 4704                       ; 7040 - 2336 = 4704
+; HEAP_SIZE       .EQU 4704                       ; 7040 - 2336 = 4704
+HEAP_SIZE       .EQU 4480                       ; 7040 - 2560 = 4480
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27.09k of heap for folders with many files
 #else
 
-HEAP_SIZE       .EQU 27744                      ; 30080 - 2336 = 27744
+; HEAP_SIZE       .EQU 27744                      ; 30080 - 2336 = 27744
+HEAP_SIZE       .EQU 27520                      ; 30080 - 2560 = 
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract
