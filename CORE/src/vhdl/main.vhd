@@ -241,96 +241,96 @@ architecture synthesis of main is
       );
    end component amiga_clk;
 
-   component minimig_m65 is
-      port (
-         cpu_address    : in  std_logic_vector(23 downto 1);
-         cpu_data       : out std_logic_vector(15 downto 0);
-         cpudata_in     : in  std_logic_vector(15 downto 0);
-         cpu_ipl_n      : out std_logic_vector(2 downto 0);
-         cpu_as_n       : in  std_logic;
-         cpu_uds_n      : in  std_logic;
-         cpu_lds_n      : in  std_logic;
-         cpu_r_w        : in  std_logic;
-         cpu_dtack_n    : out std_logic;
-         cpu_reset_n    : out std_logic;
-         cpu_reset_in_n : in  std_logic;
-         nmi_addr       : in  std_logic_vector(31 downto 0);
+   -- component minimig_m65 is
+   --    port (
+   --       cpu_address    : in  std_logic_vector(23 downto 1);
+   --       cpu_data       : out std_logic_vector(15 downto 0);
+   --       cpudata_in     : in  std_logic_vector(15 downto 0);
+   --       cpu_ipl_n      : out std_logic_vector(2 downto 0);
+   --       cpu_as_n       : in  std_logic;
+   --       cpu_uds_n      : in  std_logic;
+   --       cpu_lds_n      : in  std_logic;
+   --       cpu_r_w        : in  std_logic;
+   --       cpu_dtack_n    : out std_logic;
+   --       cpu_reset_n    : out std_logic;
+   --       cpu_reset_in_n : in  std_logic;
+   --       nmi_addr       : in  std_logic_vector(31 downto 0);
 
-         ram_data       : out std_logic_vector(15 downto 0);
-         ramdata_in     : in  std_logic_vector(15 downto 0);
-         ram_address    : out std_logic_vector(22 downto 1);
-         ram_bhe_n      : out std_logic;
-         ram_ble_n      : out std_logic;
-         ram_we_n       : out std_logic;
-         ram_oe_n       : out std_logic;
+   --       ram_data       : out std_logic_vector(15 downto 0);
+   --       ramdata_in     : in  std_logic_vector(15 downto 0);
+   --       ram_address    : out std_logic_vector(22 downto 1);
+   --       ram_bhe_n      : out std_logic;
+   --       ram_ble_n      : out std_logic;
+   --       ram_we_n       : out std_logic;
+   --       ram_oe_n       : out std_logic;
 
-         rst_ext        : in  std_logic;
-         rst_out        : out std_logic;
-         clk            : in  std_logic;
-         clk7_en        : in  std_logic;
-         clk7n_en       : in  std_logic;
-         c1             : in  std_logic;
-         c3             : in  std_logic;
-         cck            : in  std_logic;
-         eclk           : in  std_logic_vector(9 downto 0);
+   --       rst_ext        : in  std_logic;
+   --       rst_out        : out std_logic;
+   --       clk            : in  std_logic;
+   --       clk7_en        : in  std_logic;
+   --       clk7n_en       : in  std_logic;
+   --       c1             : in  std_logic;
+   --       c3             : in  std_logic;
+   --       cck            : in  std_logic;
+   --       eclk           : in  std_logic_vector(9 downto 0);
 
-         joy1_n         : in  std_logic_vector(15 downto 0);
-         joy2_n         : in  std_logic_vector(15 downto 0);
-         mouse_btn      : in  std_logic_vector(2 downto 0);
-         kms_level      : in  std_logic;
-         kbd_mouse_type : in  std_logic_vector(1 downto 0);
-         kbd_mouse_data : in  std_logic_vector(7 downto 0);
-         kbd_ack        : out std_logic;   -- CIA-A keyboard-SDR-read handshake (see keyboard.vhd)
+   --       joy1_n         : in  std_logic_vector(15 downto 0);
+   --       joy2_n         : in  std_logic_vector(15 downto 0);
+   --       mouse_btn      : in  std_logic_vector(2 downto 0);
+   --       kms_level      : in  std_logic;
+   --       kbd_mouse_type : in  std_logic_vector(1 downto 0);
+   --       kbd_mouse_data : in  std_logic_vector(7 downto 0);
+   --       kbd_ack        : out std_logic;   -- CIA-A keyboard-SDR-read handshake (see keyboard.vhd)
 
-         pwr_led        : out std_logic;
-         fdd_led        : out std_logic;
-         hdd_led        : out std_logic;
+   --       pwr_led        : out std_logic;
+   --       fdd_led        : out std_logic;
+   --       hdd_led        : out std_logic;
 
-         -- Hardware Floppy support (see minimig_m65.v / paula_floppy.v)
-         fdd_ctrl          : out std_logic_vector(7 downto 0);
-         fdd_motor_on      : out std_logic_vector(3 downto 0);
-         fdd_dsig          : out std_logic_vector(15 downto 0);
-         fdd_datt          : out std_logic_vector(7 downto 0);
-         fdd_dc64          : out std_logic_vector(15 downto 0);
-         fdd_dc256         : out std_logic_vector(15 downto 0);
-         fdd_dtap          : out std_logic_vector(127 downto 0);
-         fdd_dws           : out std_logic;
-         -- DSKBYTR observation surface (Copylock; see paula_floppy.v)
-         fdd_obs_word      : in  std_logic_vector(15 downto 0);
-         fdd_obs_stb       : in  std_logic;
-         fdd_obs_legacy    : in  std_logic;
-         fdd_phys_mask     : in  std_logic_vector(3 downto 0);
-         fdd_phys_change_n : in  std_logic;
-         fdd_phys_wprot_n  : in  std_logic;
-         fdd_phys_track0_n : in  std_logic;
-         fdd_phys_ready_n  : in  std_logic;
-         fdd_phys_index    : in  std_logic;
+   --       -- Hardware Floppy support (see minimig_m65.v / paula_floppy.v)
+   --       fdd_ctrl          : out std_logic_vector(7 downto 0);
+   --       fdd_motor_on      : out std_logic_vector(3 downto 0);
+   --       fdd_dsig          : out std_logic_vector(15 downto 0);
+   --       fdd_datt          : out std_logic_vector(7 downto 0);
+   --       fdd_dc64          : out std_logic_vector(15 downto 0);
+   --       fdd_dc256         : out std_logic_vector(15 downto 0);
+   --       fdd_dtap          : out std_logic_vector(127 downto 0);
+   --       fdd_dws           : out std_logic;
+   --       -- DSKBYTR observation surface (Copylock; see paula_floppy.v)
+   --       fdd_obs_word      : in  std_logic_vector(15 downto 0);
+   --       fdd_obs_stb       : in  std_logic;
+   --       fdd_obs_legacy    : in  std_logic;
+   --       fdd_phys_mask     : in  std_logic_vector(3 downto 0);
+   --       fdd_phys_change_n : in  std_logic;
+   --       fdd_phys_wprot_n  : in  std_logic;
+   --       fdd_phys_track0_n : in  std_logic;
+   --       fdd_phys_ready_n  : in  std_logic;
+   --       fdd_phys_index    : in  std_logic;
 
-         rtc            : in  std_logic_vector(64 downto 0);
+   --       rtc            : in  std_logic_vector(64 downto 0);
 
-         io_uio         : in  std_logic;
-         io_fpga        : in  std_logic;
-         io_strobe      : in  std_logic;
-         io_wait        : out std_logic;
-         io_din         : in  std_logic_vector(15 downto 0);
-         io_dout        : out std_logic_vector(15 downto 0);
+   --       io_uio         : in  std_logic;
+   --       io_fpga        : in  std_logic;
+   --       io_strobe      : in  std_logic;
+   --       io_wait        : out std_logic;
+   --       io_din         : in  std_logic_vector(15 downto 0);
+   --       io_dout        : out std_logic_vector(15 downto 0);
 
-         hsync_n        : out std_logic;
-         vsync_n        : out std_logic;
-         hblank         : out std_logic;
-         vblank         : out std_logic;
-         red            : out std_logic_vector(7 downto 0);
-         green          : out std_logic_vector(7 downto 0);
-         blue           : out std_logic_vector(7 downto 0);
-         ce_pix         : out std_logic;
-         res            : out std_logic_vector(1 downto 0);
-         lace           : out std_logic;
-         field1         : out std_logic;
+   --       hsync_n        : out std_logic;
+   --       vsync_n        : out std_logic;
+   --       hblank         : out std_logic;
+   --       vblank         : out std_logic;
+   --       red            : out std_logic_vector(7 downto 0);
+   --       green          : out std_logic_vector(7 downto 0);
+   --       blue           : out std_logic_vector(7 downto 0);
+   --       ce_pix         : out std_logic;
+   --       res            : out std_logic_vector(1 downto 0);
+   --       lace           : out std_logic;
+   --       field1         : out std_logic;
 
-         ldata          : out std_logic_vector(14 downto 0);
-         rdata          : out std_logic_vector(14 downto 0)
-      );
-   end component minimig_m65;
+   --       ldata          : out std_logic_vector(14 downto 0);
+   --       rdata          : out std_logic_vector(14 downto 0)
+   --    );
+   -- end component minimig_m65;
 
    component cpu_wrapper is
       port (
@@ -999,7 +999,8 @@ begin
    -- The Minimig core itself
    ---------------------------------------------------------------------------
 
-   i_minimig : minimig_m65
+   -- i_minimig : minimig_m65
+   i_minimig : entity work.minimig_m65A
       port map (
          cpu_address    => cpu_addr,
          cpu_data       => cpu_dout,

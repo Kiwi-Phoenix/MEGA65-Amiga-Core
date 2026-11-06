@@ -286,6 +286,18 @@ foreach f $files {
 }
 
 
+set files [list \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/minimig_m65a.vhd"]
+]
+add_files -norecurse -fileset $obj $files
+foreach f $files {
+	set file_obj [get_files -of_objects [get_filesets sources_1] [list $f]]
+}
+
+
+# [file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig.v"]
+# [file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m65.v"]
+
 
 # Orig MiSTer RTL files - Some Modified
 set files [list \
@@ -296,8 +308,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/nanorom.mem"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/uaddrPla.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68kAlu.sv"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m65.v"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_audiodma.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_beamcounter.v"] \
@@ -322,6 +333,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_sprites.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_spritepriority.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/denise_sprites_shifter.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_audio.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_audio_channel.v"] \
@@ -331,6 +343,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_floppy_fifo.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_intcontroller.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/paula_uart.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/userio_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/userio.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ciaa.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_int.v"] \
@@ -338,18 +351,33 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_timerb.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cia_timerd.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ciab.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m68k_bridge_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m68k_bridge.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_bankmapper.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_sram_bridge_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_sram_bridge.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_syscontrol.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cart_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cart.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/gary.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/gayle.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ide.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/rtc.v"] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/audio_filters.vhd"] \
 
 ]
 add_files -norecurse -fileset  $obj $files
+
+# Packages
+set files [list \
+	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Globals_pkg.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Debug_pkg.vhd"] \
+
+]
+add_files -norecurse -fileset $obj $files
+foreach f $files {
+	set file_obj [get_files -of_objects [get_filesets sources_1] [list $f]]
+}
 
 
 
