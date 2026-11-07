@@ -66,10 +66,10 @@
             ram_dma             : out std_logic;                                        -- Agnus owns the RAM bus
             chip48              : in std_logic_vector(47 downto 0);                     -- 48-bit chip RAM data bus     
 
-            dbg_ram_mux_o       : out std_logic_vector(15 downto 0);
-            dbg_custom_mux_o    : out std_logic_vector(15 downto 0);
-            dbg_gary_mux_o      : out std_logic_vector(15 downto 0);
-            dbg_cpu_mux_o       : out std_logic_vector(15 downto 0);
+            -- dbg_ram_mux_o       : out std_logic_vector(15 downto 0);
+            -- dbg_custom_mux_o    : out std_logic_vector(15 downto 0);
+            -- dbg_gary_mux_o      : out std_logic_vector(15 downto 0);
+            -- dbg_cpu_mux_o       : out std_logic_vector(15 downto 0);
 
             -- System
             rst_ext             : in std_logic;                                         -- external reset input (active high)
@@ -147,7 +147,35 @@
             rdata               : out std_logic_vector(14 downto 0);                     -- right audio channel
             ldata_okk           : out std_logic_vector(8 downto 0);                      -- left audio channel OK signal (active high)
             rdata_okk           : out std_logic_vector(8 downto 0);                      -- right audio channel OK signal (active high)
-            aud_mix             : out std_logic_vector(1 downto 0);                      -- User IO audio mix control
+            aud_mix             : out std_logic_vector(1 downto 0);       
+            
+            -- MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support:
+            -- the MEGA65's internal floppy drive as an Amiga drive unit. mega65.vhd
+            -- drives the connector, the physical_fdd front end conditions the status
+            -- levels, and the muxes in paula_floppy.v substitute them for the unit in
+            -- fdd_phys_mask. With fdd_phys_mask = 0 the floppy logic is bit-identical
+            -- to upstream.
+            fdd_ctrl                : out std_logic_vector(7 downto 0);                   -- raw CIA-B byte {motor_n,sel3_n,sel2_n,sel1_n,sel0_n,side,direc,step_n}
+            fdd_motor_on            : out std_logic_vector(3 downto 0);                   -- per-unit latched motor state (active high)
+            fdd_phys_mask           : in std_logic_vector(3 downto 0);                    -- one-hot: which unit is the physical drive
+            fdd_phys_change_n       : in std_logic;
+            fdd_phys_wprot_n        : in std_logic;
+            fdd_phys_track0_n       : in std_logic;      
+            fdd_phys_ready_n        : in std_logic;
+            fdd_phys_index          : in std_logic;
+            fdd_dsig                : out std_logic_vector(15 downto 0);
+            fdd_datt                : out std_logic_vector(7 downto 0);
+            fdd_dc64                : out std_logic_vector(15 downto 0);
+            fdd_dc256               : out std_logic_vector(15 downto 0);
+            fdd_dtap                : out std_logic_vector(127 downto 0);
+            fdd_dws                 : out std_logic;            
+
+        	-- MiSTer2MEGA65 (AExp Amiga 500 port), August 2026: DSKBYTR observation
+	        -- surface for real-disk copy protections (Copylock); see paula_floppy.v
+            fdd_obs_word            : in std_logic_vector(15 downto 0);
+            fdd_obs_stb             : in std_logic;
+            fdd_obs_legacy          : in std_logic;
+            
             
             -- Toccata audio
             toccata_ena         : in std_logic;                                          -- enables toccata interface
@@ -274,6 +302,8 @@
 
     architecture rtl of minimig_m65A is 
 -- Set up for Debug and DONT_TOUCH attributes -------------------------------------------------------------------------------------------------------------
+-- Set DONT_TOUCH attributes for various instances to prevent them from being optimized away during synthesis.
+-- Can be removed / commented out if not needed for debugging purposes.
 attribute DONT_TOUCH of USERIO_inst         : label is c_dont_touch(DEBUG);
 attribute DONT_TOUCH of AGNUS_inst          : label is c_dont_touch(DEBUG);
 attribute DONT_TOUCH of PAULA_inst          : label is c_dont_touch(DEBUG);
@@ -347,7 +377,20 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ide_writedata       : std_logic_vector(15 downto 0);
         ide_read            : std_logic;                                        -- User I/O IDE configuration control
         
+        -- Floppy Drives
+        fdd_phys_mask           : std_logic_vector(3 downto 0);                 -- one-hot: which unit is the physical drive
+        fdd_phys_change_n       : std_logic;
+        fdd_phys_wprot_n        : std_logic;
+        fdd_phys_track0_n       : std_logic;      
+        fdd_phys_ready_n        : std_logic;
+        fdd_phys_index          : std_logic;
+
+        fdd_obs_word            : std_logic_vector(15 downto 0);
+        fdd_obs_stb             : std_logic;
+        fdd_obs_legacy          : std_logic;
+
     end record;
+
 
     -- Record type for Out Ports of the entity. This is used to group all output signals into a single record for easier handling and passing to submodules.
     type op_type is record 
@@ -417,6 +460,17 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ide_fast            : std_logic;                                        -- User I/O IDE configuration control
         ide_req             : std_logic_vector(5 downto 0);                     -- User I/O IDE configuration control
         ide_readdata        : std_logic_vector(15 downto 0);     
+
+        -- Floppy Drives
+        fdd_ctrl            : std_logic_vector(7 downto 0);
+        fdd_motor_on        : std_logic_vector(3 downto 0);
+        fdd_dsig            : std_logic_vector(15 downto 0);
+        fdd_datt            : std_logic_vector(7 downto 0);
+        fdd_dc64            : std_logic_vector(15 downto 0);
+        fdd_dc256           : std_logic_vector(15 downto 0);
+        fdd_dtap            : std_logic_vector(127 downto 0);
+        fdd_dws             : std_logic;
+
     end record;
 
     -- Record type for internal signals of the architecture. This is used to group all internal signals into a single record for easier handling and passing to submodules.
@@ -708,17 +762,24 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         fdd_led        : std_logic;                                        -- floppy disk drive LED (active high)
 
         -- FIFO / Track Display
-        -- Note: The trackdisp and secdisp signals are used for displaying the current track and sector of the floppy drive, respectively. These signals are typically used for user interface purposes, such as showing the user which track and sector are currently being accessed on the floppy disk.
-        -- Note: Not connected, something that maybe useful for later on Screen overlays or for debugging purposes. The trackdisp and secdisp signals are not connected to any external pins or modules in the current design, but they could be used in the future for displaying the current track and sector information on a user interface or for debugging purposes.
+        -- Note: The trackdisp and secdisp signals are used for displaying the current track and sector of the floppy drive, 
+        -- respectively. These signals are typically used for user interface purposes, such as showing the user which track 
+        -- and sector are currently being accessed on the floppy disk.
+        -- Note: Not connected, something that maybe useful for later on Screen overlays or for debugging purposes.
+        -- The trackdisp and secdisp signals are not connected to any external pins or modules in the current design, 
+        -- but they could be used in the future for displaying the current track and sector information on a user interface or for debugging purposes.
         trackdisp      : std_logic_vector(7 downto 0);                     -- floppy drive track display (for userio)
         secdisp        : std_logic_vector(13 downto 0);                    -- floppy drive sector display (for userio)    
-        floppy_fwr     : std_logic;                                       -- floppy drive motor frequency (for userio)
-        floppy_frd     : std_logic;                                       -- floppy drive motor direction (for userio)
+        floppy_fwr     : std_logic;                                        -- floppy drive motor frequency (for userio)
+        floppy_frd     : std_logic;                                        -- floppy drive motor direction (for userio)
+
     end record;
 
     -- Record type for Toccata Sound Card Output Signals.  
-    -- NOTE: The Toccata Sound Card is an optional sound card for the Amiga computer that provides high-quality audio output. The Toccata Sound Card Output Signals record type is used to group all Toccata Sound Card output signals into a single record for easier handling and passing to submodules.
-    -- NOte Toccata Sound Card is not implemented in the current design, but the record type is defined for future use.
+    -- NOTE: The Toccata Sound Card is an optional sound card for the Amiga computer that provides high-quality audio output
+    -- The Toccata Sound Card Output Signals record type is used to group all Toccata Sound Card output signals into a single 
+    -- record for easier handling and passing to submodules.
+    -- Note: Toccata Sound Card is not implemented in the current design, but the record type is defined for future use.
     type toccata_out_type is record
         data_out        : std_logic_vector(15 downto 0);                    -- Toccata Sound Card data output
         toc_int         : std_logic;                                        -- Toccata Sound Card interrupt request to CPU, active high
@@ -803,6 +864,16 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ip.ide_write           <= ide_write;
         ip.ide_writedata       <= ide_writedata;
         ip.ide_read            <= ide_read;   
+        -- Floppy drives
+        ip.fdd_phys_mask        <= fdd_phys_mask;
+        ip.fdd_phys_change_n    <= fdd_phys_change_n;
+        ip.fdd_phys_wprot_n     <= fdd_phys_wprot_n;
+        ip.fdd_phys_track0_n    <= fdd_phys_track0_n;
+        ip.fdd_phys_ready_n     <= fdd_phys_ready_n;
+        ip.fdd_phys_index       <= fdd_phys_index;
+        ip.fdd_obs_word         <= fdd_obs_word;
+        ip.fdd_obs_stb          <= fdd_obs_stb;
+        ip.fdd_obs_legacy       <= fdd_obs_legacy;
 
     -- OUT Ports Mapping
         -- M68k CPU Interface
@@ -820,10 +891,10 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ram_oe_n            <= op.ram_oe_n;
         ram_rd              <= op.ram_rd;
         ram_dma             <= op.ram_dma;
-        dbg_ram_mux_o       <= ram_bridge.data_out;
-        dbg_custom_mux_o    <= int.custom_data_out;
-        dbg_gary_mux_o      <= gary.data_out;
-        dbg_cpu_mux_o       <= int.cpu_data_in;
+        -- dbg_ram_mux_o       <= ram_bridge.data_out;
+        -- dbg_custom_mux_o    <= int.custom_data_out;
+        -- dbg_gary_mux_o      <= gary.data_out;
+        -- dbg_cpu_mux_o       <= int.cpu_data_in;
         -- System Reset 
         rst_out             <= op.rst_out;
         -- RS232 Pins
@@ -873,8 +944,16 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ide_fast            <= op.ide_fast;
         ide_req             <= op.ide_req;
         ide_readdata        <= op.ide_readdata;
-
-           
+        -- Floppy Drives
+        fdd_ctrl            <= op.fdd_ctrl;
+        fdd_motor_on        <= op.fdd_motor_on;
+        fdd_dsig            <= op.fdd_dsig;
+        fdd_datt            <= op.fdd_datt;
+        fdd_dc64            <= op.fdd_dc64;
+        fdd_dc256           <= op.fdd_dc256;
+        fdd_dtap            <= op.fdd_dtap;
+        fdd_dws             <= op.fdd_dws;
+          
 
     -- Drive the top-level output record fields 
     op.cpu_data        <= bridge.data;
@@ -991,7 +1070,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
     -- Userio Control Signal Mapping
     int.pot_cnt_en <= (agnus.sol and (not ip.c1) and (not ip.c3));
 
-        -- Floppy Drive Control Signal Mapping 
+    -- Floppy Drive Control Signal Mapping 
     floppy.motor <= ciab.portb_out(7);  -- Floppy motor control signal is mapped to CIA B port bit 7. Active high means the motor is on.
     floppy.sel3  <= ciab.portb_out(6);  -- Floppy drive select 3 signal is mapped to CIA B port bit 6. Active high means drive 3 is selected.
     floppy.sel2  <= ciab.portb_out(5);  -- Floppy drive select 2 signal is mapped to CIA B port bit 5. Active high means drive 2 is selected.
@@ -1001,6 +1080,10 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
     floppy.direc <= ciab.portb_out(1);  -- Floppy drive direction select signal is mapped to CIA B port bit 1. Active high means the direction is set to a specific direction (e.g., forward).      
     floppy.step  <= ciab.portb_out(0);  -- Floppy drive step select signal is mapped to CIA B port bit 0. Active high means a step command is issued to the drive.  
     floppy.sel   <= ciab.portb_out(6 downto 3);  -- Floppy drive select signals are mapped to CIA B port bits 6 to 3.
+
+    op.fdd_ctrl <= ciab.portb_out(7 downto 0);  -- Floppy drive control signals are mapped to CIA B port bits 7 to 0.   
+
+
 
     -- Data Multiplexing
     -- CPU Bridge receives the CPU data from the other custom chips and userio
@@ -1172,28 +1255,52 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,audio_dmal         => paula.audio_dmal
             ,audio_dmas         => paula.audio_dmas
             ,disk_dmal          => paula.disk_dmal
-            ,disk_dmas          => paula.disk_dmas 
+            ,disk_dmas          => paula.disk_dmas
+            -- Disk control signal from cia and user 
             ,step               => floppy.step
             ,direc              => floppy.direc
             ,sel                => floppy.sel
             ,side               => floppy.side
             ,motor              => floppy.motor
             ,track0             => floppy.track0
-            ,ready              => floppy.ready
             ,change             => floppy.change
+            ,ready              => floppy.ready
             ,wprot              => floppy.wprot            
-            ,fdd_led            => floppy.fdd_led
-            ,floppy_drives      => userio.floppy_config(3 downto 2)
             ,index              => paula.index
+            ,fdd_led            => floppy.fdd_led
+            -- Flash drive host controller interface
             ,io_ena             => ip.io_fpga
             ,io_strobe          => ip.io_strobe
             ,io_wait            => paula.io_wait            
             ,io_din             => ip.io_din
             ,io_dout            => paula.io_dout
+            -- Audio Outputs
             ,ldata              => paula.ldata
             ,rdata              => paula.rdata
             ,ldata_okk          => paula.ldata_okk
             ,rdata_okk          => paula.rdata_okk
+            -- System configuration
+            ,floppy_drives      => userio.floppy_config(3 downto 2)
+            -- MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support
+            ,phys_mask          => ip.fdd_phys_mask
+            ,phys_change_n      => ip.fdd_phys_change_n
+            ,phys_wprot_n       => ip.fdd_phys_wprot_n
+            ,phys_track0_n      => ip.fdd_phys_track0_n
+            ,phys_ready_n       => ip.fdd_phys_ready_n
+            ,phys_index         => ip.fdd_phys_index
+            ,motor_on_o         => op.fdd_motor_on
+            ,fdd_dsig           => op.fdd_dsig
+            ,fdd_datt           => op.fdd_datt
+            ,fdd_dc64           => op.fdd_dc64
+            ,fdd_dc256          => op.fdd_dc256
+            ,fdd_dtap           => op.fdd_dtap
+            ,fdd_dws            => op.fdd_dws
+            --  MiSTer2MEGA65 (AExp Amiga 500 port), August 2026: DSKBYTR observation surface
+            ,fdd_obs_word       => ip.fdd_obs_word
+            ,fdd_obs_stb        => ip.fdd_obs_stb
+            ,fdd_obs_legacy     => ip.fdd_obs_legacy
+
+            -- fifo / track display
             ,trackdisp          => paula.trackdisp
             ,secdisp            => paula.secdisp
             ,floppy_fwr         => paula.floppy_fwr
@@ -1273,7 +1380,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,reset              => int.reset       
             ,clk                => ip.clk
             ,rom_readonly       => gary.rom_readonly            
-            ,bootrom         => userio.bootrom
+            ,bootrom            => userio.bootrom
         );  
 
     -- Instantiate Gayle

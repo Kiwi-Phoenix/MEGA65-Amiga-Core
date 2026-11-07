@@ -287,7 +287,9 @@ foreach f $files {
 
 
 set files [list \
-	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/minimig_m65a.vhd"]
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/minimig_m65a.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_clk.vhd"] \
+
 ]
 add_files -norecurse -fileset $obj $files
 foreach f $files {
@@ -297,11 +299,10 @@ foreach f $files {
 
 # [file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig.v"]
 # [file normalize "${origin_dir}/CORE/src/RTL/verilog/minimig_m65.v"]
-
+# [file normalize "${origin_dir}/CORE/src/RTL/verilog/amiga_clk.v"]
 
 # Orig MiSTer RTL files - Some Modified
 set files [list \
-	[file normalize "${origin_dir}/CORE/src/RTL/verilog/amiga_clk.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cpu_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68k.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/microrom.mem"] \

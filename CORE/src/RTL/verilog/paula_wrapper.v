@@ -56,7 +56,28 @@ module paula_wrapper (
 	,output [8:0]           ldata_okk		       //left DAC data (PWM volume)
 	,output [8:0]           rdata_okk 	           //right DAC data (PWM volume)
 	// system configuration
-	,input  [1:0]           floppy_drives	       //number of extra floppy drives
+	,input  [1:0]           floppy_drives	       //number of extra floppy drives`
+
+	// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: Hardware Floppy support,
+	// pass-through to paula_floppy (see the port comments there)
+	,input [3:0]	phys_mask
+	,input    		phys_change_n
+	,input 			phys_wprot_n
+	,input 			phys_track0_n
+	,input 			phys_ready_n
+	,input 			phys_index
+	,output [3:0]   motor_on_o
+	,output [15:0]  fdd_dsig
+	,output [7:0]   fdd_datt
+	,output [15:0]  fdd_dc64
+	,output [15:0]  fdd_dc256
+	,output [127:0] fdd_dtap
+	,output         fdd_dws
+	// MiSTer2MEGA65 (AExp Amiga 500 port), August 2026: DSKBYTR observation
+	// surface for real-disk copy protections (see paula_floppy.v)
+	,input  [15:0]  fdd_obs_word
+	,input     		fdd_obs_stb
+	,input          fdd_obs_legacy
 	// fifo / track display
 	,output  [7:0]          trackdisp
 	,output [13:0]          secdisp
@@ -110,6 +131,22 @@ paula
 	,.ldata_okk                     (ldata_okk)
 	,.rdata_okk                     (rdata_okk)
 	,.floppy_drives                 (floppy_drives)
+	,.phys_mask                     (phys_mask)
+	,.phys_change_n                 (phys_change_n)
+	,.phys_wprot_n                  (phys_wprot_n)
+	,.phys_track0_n                 (phys_track0_n)
+	,.phys_ready_n                  (phys_ready_n)
+	,.phys_index                    (phys_index)
+	,.motor_on_o                    (motor_on_o)
+	,.fdd_dsig                      (fdd_dsig)
+	,.fdd_datt                      (fdd_datt)
+	,.fdd_dc64                      (fdd_dc64)
+	,.fdd_dc256                     (fdd_dc256)
+	,.fdd_dtap                      (fdd_dtap)
+	,.fdd_dws                       (fdd_dws)
+	,.fdd_obs_word                  (fdd_obs_word)
+	,.fdd_obs_stb                   (fdd_obs_stb)
+	,.fdd_obs_legacy                (fdd_obs_legacy)
 	,.trackdisp                     (trackdisp)
 	,.secdisp                       (secdisp)
 	,.floppy_fwr                    (floppy_fwr)

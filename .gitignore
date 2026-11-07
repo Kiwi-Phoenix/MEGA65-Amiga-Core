@@ -29,6 +29,12 @@ CORE/Project/*.hw
 CORE/Project/*.ip_user_files
 CORE/Project/*.runs
 CORE/Project/*.sim
+CORE/Orig_Project/core*.xpr
+CORE/Orig_Project/*.cache
+CORE/Orig_Project/*.hw
+CORE/Orig_Project/*.ip_user_files
+CORE/Orig_Project/*.runs
+CORE/Orig_Project/*.sim
 M2M/rom/*.lis
 M2M/rom/*.out
 M2M/rom/*.rom

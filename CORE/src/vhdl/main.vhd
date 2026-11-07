@@ -12,6 +12,7 @@
 -- Based on the MiSTer2MEGA65 framework template, done by sy2002 and MJoergen
 -- in 2022 and licensed under GPL v3.
 -- Amiga 500 port (AExp) done by sy2002 in 2026.
+-- Module update by David Raynor (Kiwi) Nov 2026
 ----------------------------------------------------------------------------------
 
 library ieee;
@@ -228,18 +229,18 @@ architecture synthesis of main is
    -- all port names are legal VHDL identifiers (see rtl/minimig_m65.v).
    ---------------------------------------------------------------------------
 
-   component amiga_clk is
-      port (
-         clk_28   : in  std_logic;
-         clk7_en  : out std_logic;
-         clk7n_en : out std_logic;
-         c1       : out std_logic;
-         c3       : out std_logic;
-         cck      : out std_logic;
-         eclk     : out std_logic_vector(9 downto 0);
-         reset_n  : in  std_logic
-      );
-   end component amiga_clk;
+   -- component amiga_clk is
+   --    port (
+   --       clk_28   : in  std_logic;
+   --       clk7_en  : out std_logic;
+   --       clk7n_en : out std_logic;
+   --       c1       : out std_logic;
+   --       c3       : out std_logic;
+   --       cck      : out std_logic;
+   --       eclk     : out std_logic_vector(9 downto 0);
+   --       reset_n  : in  std_logic
+   --    );
+   -- end component amiga_clk;
 
    -- component minimig_m65 is
    --    port (
@@ -332,60 +333,203 @@ architecture synthesis of main is
    --    );
    -- end component minimig_m65;
 
-   component cpu_wrapper is
-      port (
-         reset          : in  std_logic;                       -- active low
-         reset_out      : out std_logic;                       -- active low (fx68k RESET instruction)
+   -- component cpu_wrapper is
+   --    port (
+   --       reset          : in  std_logic;                       -- active low
+   --       reset_out      : out std_logic;                       -- active low (fx68k RESET instruction)
 
-         clk            : in  std_logic;
-         ph1            : in  std_logic;
-         ph2            : in  std_logic;
+   --       clk            : in  std_logic;
+   --       ph1            : in  std_logic;
+   --       ph2            : in  std_logic;
 
-         cpucfg         : in  std_logic_vector(1 downto 0);
-         fastramcfg     : in  std_logic_vector(2 downto 0);
-         cachecfg       : in  std_logic_vector(2 downto 0);
-         bootrom        : in  std_logic;
+   --       cpucfg         : in  std_logic_vector(1 downto 0);
+   --       fastramcfg     : in  std_logic_vector(2 downto 0);
+   --       cachecfg       : in  std_logic_vector(2 downto 0);
+   --       bootrom        : in  std_logic;
 
-         chip_addr      : out std_logic_vector(23 downto 1);
-         chip_dout      : in  std_logic_vector(15 downto 0);
-         chip_din       : out std_logic_vector(15 downto 0);
-         chip_as        : out std_logic;
-         chip_uds       : out std_logic;
-         chip_lds       : out std_logic;
-         chip_rw        : out std_logic;
-         chip_dtack     : in  std_logic;
-         chip_ipl       : in  std_logic_vector(2 downto 0);
+   --       chip_addr      : out std_logic_vector(23 downto 1);
+   --       chip_dout      : in  std_logic_vector(15 downto 0);
+   --       chip_din       : out std_logic_vector(15 downto 0);
+   --       chip_as        : out std_logic;
+   --       chip_uds       : out std_logic;
+   --       chip_lds       : out std_logic;
+   --       chip_rw        : out std_logic;
+   --       chip_dtack     : in  std_logic;
+   --       chip_ipl       : in  std_logic_vector(2 downto 0);
 
-         fastchip_dout  : in  std_logic_vector(15 downto 0);
-         fastchip_sel   : out std_logic;
-         fastchip_lds   : out std_logic;
-         fastchip_uds   : out std_logic;
-         fastchip_rnw   : out std_logic;
-         fastchip_lw    : out std_logic;
-         fastchip_selack: in  std_logic;
-         fastchip_ready : in  std_logic;
+   --       fastchip_dout  : in  std_logic_vector(15 downto 0);
+   --       fastchip_sel   : out std_logic;
+   --       fastchip_lds   : out std_logic;
+   --       fastchip_uds   : out std_logic;
+   --       fastchip_rnw   : out std_logic;
+   --       fastchip_lw    : out std_logic;
+   --       fastchip_selack: in  std_logic;
+   --       fastchip_ready : in  std_logic;
 
-         ramsel         : out std_logic;
-         ramaddr        : out std_logic_vector(28 downto 1);
-         ramdin         : out std_logic_vector(15 downto 0);
-         ramdout        : in  std_logic_vector(15 downto 0);
-         ramready       : in  std_logic;
-         ramlds         : out std_logic;
-         ramuds         : out std_logic;
-         ramshared      : out std_logic;
+   --       ramsel         : out std_logic;
+   --       ramaddr        : out std_logic_vector(28 downto 1);
+   --       ramdin         : out std_logic_vector(15 downto 0);
+   --       ramdout        : in  std_logic_vector(15 downto 0);
+   --       ramready       : in  std_logic;
+   --       ramlds         : out std_logic;
+   --       ramuds         : out std_logic;
+   --       ramshared      : out std_logic;
 
-         toccata_ena    : out std_logic;
-         toccata_base   : out std_logic_vector(7 downto 0);
+   --       toccata_ena    : out std_logic;
+   --       toccata_base   : out std_logic_vector(7 downto 0);
 
-         cpustate       : out std_logic_vector(1 downto 0);
-         cacr           : out std_logic_vector(3 downto 0);
-         nmi_addr       : out std_logic_vector(31 downto 0)
-      );
-   end component cpu_wrapper;
+   --       cpustate       : out std_logic_vector(1 downto 0);
+   --       cacr           : out std_logic_vector(3 downto 0);
+   --       nmi_addr       : out std_logic_vector(31 downto 0)
+   --    );
+   -- end component cpu_wrapper;
+
+
+-- Define the Signal Record types -------------------------------------------------------------------------------------------------------------
+-- Record type for In Ports of the entity. 
+-- This is used to group all input signals into a single record for easier handling and passing to submodules.
+type ip_type is record
+      clk_main_i              : std_logic;
+      reset_soft_i            : std_logic;
+      reset_hard_i            : std_logic;
+      pause_i                 : std_logic;   
+      clk_main_speed_i        : natural;
+      video_retro15khz_i      : std_logic;
+      audio_volume_i          : natural range 0 to 20;
+
+      audio_a500_filter_i     : std_logic;
+      audio_led_filter_i      : std_logic;
+      audio_stereo_mix_i      : std_logic_vector(1 downto 0);
+
+      ram_data_i              : std_logic_vector(15 downto 0);  -- read data
+
+      adf_mounted_i           : std_logic_vector( 2 downto 0);
+      adf_tracks_i            : std_logic_vector(23 downto 0);
+      adf_writable_i          : std_logic_vector(2 downto 0);
+      adf_wr_ack_i            : std_logic_vector(2 downto 0);
+      adf_avm_readdata_i      : std_logic_vector(15 downto 0);
+      adf_avm_readdatavalid_i : std_logic;
+      adf_avm_waitrequest_i   : std_logic;
+
+      -- M2M Keyboard interface
+      kb_key_num_i            : integer range 0 to 79;    -- cycles through all MEGA65 keys
+      kb_key_pressed_n_i      : std_logic;                -- low active: debounced feedback: is kb_key_num_i pressed right now?
+      -- Keyboard mapping mode: '1' = Amiga (pure positional), '0' = MEGA65
+      keyboard_mode_i         : std_logic;
+      -- Slow RAM (A501) toggle: '1' = 512 KB Slow RAM at $C00000 present (default), '0' = not present
+      slow_ram_i              : std_logic;
+      -- Hardware Floppy (the MEGA65's real internal drive as an Amiga unit).
+      drv_count_i             : std_logic_vector(1 downto 0);  -- Amiga units minus one
+      hwf_adf_en_i            : std_logic_vector(2 downto 0);  -- unit is a simulated drive
+      hwf_phys_unit_i         : std_logic_vector(1 downto 0);  -- unit of the physical drive
+      hwf_phys_en_i           : std_logic;                     -- '1' = physical unit exists
+      hwf_change_n_i          : std_logic;
+      hwf_wprot_n_i           : std_logic;
+      hwf_track0_n_i          : std_logic;
+      hwf_ready_n_i           : std_logic;
+      hwf_index_i             : std_logic;
+      hwf_present_i           : std_logic;
+      hwf_rd_data_i           : std_logic_vector(15 downto 0);
+      hwf_rd_empty_i          : std_logic;
+      hwf_obs_legacy_i        : std_logic;
+      hwf_wr_level_i          : unsigned(2 downto 0);
+      hwf_wr_busy_i           : std_logic;
+      hwf_wr_ok_i             : std_logic;
+      hwf_selected_i          : std_logic;   -- real per-drive /SEL
+      hwf_wr_precmode_i       : std_logic_vector(1 downto 0);
+      -- MEGA65 joysticks and paddles/mouse/potentiometers
+      joy_1_up_n_i            : std_logic;
+      joy_1_down_n_i          : std_logic;
+      joy_1_left_n_i          : std_logic;
+      joy_1_right_n_i         : std_logic;
+      joy_1_fire_n_i          : std_logic;
+
+      joy_2_up_n_i            : std_logic;
+      joy_2_down_n_i          : std_logic;
+      joy_2_left_n_i          : std_logic;
+      joy_2_right_n_i         : std_logic;
+      joy_2_fire_n_i          : std_logic;
+
+      pot1_x_i                : std_logic_vector(7 downto 0);
+      pot1_y_i                : std_logic_vector(7 downto 0);
+      pot2_x_i                : std_logic_vector(7 downto 0);
+      pot2_y_i                : std_logic_vector(7 downto 0);
+      rtc_i                   : std_logic_vector(64 downto 0);      
+end record;
+
+-- Record type for Out Ports of the entity
+-- This is used to group all output signals into a single record for easier handling and passing to submodules.
+type op_type is record
+      -- Video output
+      video_ce_o              : std_logic;
+      video_ce_ovl_o          : std_logic;
+      video_red_o             : std_logic_vector(7 downto 0);
+      video_green_o           : std_logic_vector(7 downto 0);
+      video_blue_o            : std_logic_vector(7 downto 0);
+      video_vs_o              : std_logic;
+      video_hs_o              : std_logic;
+      video_hblank_o          : std_logic;
+      video_vblank_o          : std_logic;
+      video_fl_o              : std_logic;  
+
+      -- Audio output (Signed PCM)
+      audio_left_o            : signed(15 downto 0);
+      audio_right_o           : signed(15 downto 0);
+
+      ram_addr_o              : std_logic_vector(22 downto 1);
+      ram_data_o              : std_logic_vector(15 downto 0);  -- write data
+      ram_bhe_n_o             : std_logic;                      -- byte enable bits 15:8, active low
+      ram_ble_n_o             : std_logic;                      -- byte enable bits 7:0, active low
+      ram_we_n_o              : std_logic;                      -- write enable, active low
+      ram_oe_n_o              : std_logic;                      -- read enable, active low
+
+      -- LEDs of the simulated Amiga
+      pwr_led_o               : std_logic;
+      fdd_led_o               : std_logic;
+
+      adf_wr_track_o          : std_logic_vector(7 downto 0);
+      adf_wr_req_o            : std_logic_vector(2 downto 0);
+      adf_avm_write_o         : std_logic;
+      adf_avm_read_o          : std_logic;
+      adf_avm_address_o       : std_logic_vector(31 downto 0);
+      adf_avm_writedata_o     : std_logic_vector(15 downto 0);
+      adf_avm_byteenable_o    : std_logic_vector( 1 downto 0);
+      adf_avm_burstcount_o    : std_logic_vector( 7 downto 0);
+
+      hwf_fdd_ctrl_o          : std_logic_vector(7 downto 0);  -- {motor_n,sel3..0_n,side,direc,step_n}
+      hwf_motor_on_o          : std_logic_vector(3 downto 0);  -- per-unit motor latches
+      hwf_rd_en_o             : std_logic;
+      hwf_dsksync_o           : std_logic_vector(15 downto 0);
+      hwf_served_gray_o       : std_logic_vector(15 downto 0);
+      hwf_eng_sig_o           : std_logic_vector(15 downto 0);
+      hwf_eng_ses_o           : std_logic_vector(7 downto 0);
+      hwf_eng_done_o          : std_logic;
+      hwf_eng_c64_o           : std_logic_vector(15 downto 0);
+      hwf_eng_c256_o          : std_logic_vector(15 downto 0);
+      hwf_serving_o           : std_logic;
+      hwf_serving_data_o      : std_logic;
+      hwf_pau_sig_o           : std_logic_vector(15 downto 0);
+      hwf_pau_att_o           : std_logic_vector(7 downto 0);
+      hwf_pau_c64_o           : std_logic_vector(15 downto 0);
+      hwf_pau_c256_o          : std_logic_vector(15 downto 0);
+      hwf_pau_tap_o           : std_logic_vector(127 downto 0);
+      hwf_pau_ws_o            : std_logic;
+      hwf_wr_valid_o          : std_logic;
+      hwf_wr_data_o           : std_logic_vector(15 downto 0);
+      hwf_wr_session_o        : std_logic;
+      hwf_wr_abort_o          : std_logic;
+      hwf_wr_precomp_o        : std_logic;
+      hwf_wr_track_o          : std_logic_vector(7 downto 0);
+
+end record;
+
+
 
    ---------------------------------------------------------------------------
    -- Signals
    ---------------------------------------------------------------------------
+    signal ip          : ip_type;
+    signal op          : op_type;    
 
    -- Reset mapping, replacing the reset_d synchronizer of MiSTer's Minimig.sv.
    -- Modelled on the "RESET SEMANTICS" of C64MEGA65 main.vhd, but simpler:
@@ -565,6 +709,126 @@ architecture synthesis of main is
 
 begin
 
+    -- Map the entity ports to the input and output records for easier handling in the architecture.
+    -- IN Ports Mapping
+      ip.clk_main_i              <= clk_main_i;
+      ip.reset_soft_i            <= reset_soft_i;
+      ip.reset_hard_i            <= reset_hard_i;
+      ip.pause_i                 <= pause_i;             -- Not used in the current implementation
+      ip.clk_main_speed_i        <= clk_main_speed_i;    -- Not used in the current implementation
+      ip.video_retro15khz_i      <= video_retro15khz_i;
+      ip.audio_volume_i          <= audio_volume_i;
+      ip.audio_a500_filter_i     <= audio_a500_filter_i;
+      ip.audio_led_filter_i      <= audio_led_filter_i;
+      ip.audio_stereo_mix_i      <= audio_stereo_mix_i;
+      ip.ram_data_i              <= ram_data_i;
+      ip.adf_mounted_i           <= adf_mounted_i;
+      ip.adf_tracks_i            <= adf_tracks_i;
+      ip.adf_writable_i          <= adf_writable_i;
+      ip.adf_wr_ack_i            <= adf_wr_ack_i;
+      ip.adf_avm_readdata_i      <= adf_avm_readdata_i;
+      ip.adf_avm_readdatavalid_i <= adf_avm_readdatavalid_i;
+      ip.adf_avm_waitrequest_i   <= adf_avm_waitrequest_i;
+      ip.kb_key_num_i            <= kb_key_num_i;
+      ip.kb_key_pressed_n_i      <= kb_key_pressed_n_i;
+      ip.keyboard_mode_i         <= keyboard_mode_i;
+      ip.slow_ram_i              <= slow_ram_i;
+      ip.drv_count_i             <= drv_count_i;
+      ip.hwf_adf_en_i            <= hwf_adf_en_i;
+      ip.hwf_phys_unit_i         <= hwf_phys_unit_i;
+      ip.hwf_phys_en_i           <= hwf_phys_en_i;
+      ip.hwf_change_n_i          <= hwf_change_n_i;
+      ip.hwf_wprot_n_i           <= hwf_wprot_n_i;
+      ip.hwf_track0_n_i          <= hwf_track0_n_i;
+      ip.hwf_ready_n_i           <= hwf_ready_n_i;
+      ip.hwf_index_i             <= hwf_index_i;
+      ip.hwf_present_i           <= hwf_present_i;
+      ip.hwf_rd_data_i           <= hwf_rd_data_i;
+      ip.hwf_rd_empty_i          <= hwf_rd_empty_i;
+      ip.hwf_obs_legacy_i        <= hwf_obs_legacy_i;
+      ip.hwf_wr_level_i          <= hwf_wr_level_i;
+      ip.hwf_wr_busy_i           <= hwf_wr_busy_i;
+      ip.hwf_wr_ok_i             <= hwf_wr_ok_i;
+      ip.hwf_selected_i          <= hwf_selected_i;
+      ip.hwf_wr_precmode_i       <= hwf_wr_precmode_i;
+      ip.joy_1_up_n_i            <= joy_1_up_n_i;
+      ip.joy_1_down_n_i          <= joy_1_down_n_i;
+      ip.joy_1_left_n_i          <= joy_1_left_n_i;
+      ip.joy_1_right_n_i         <= joy_1_right_n_i;
+      ip.joy_1_fire_n_i          <= joy_1_fire_n_i;
+      ip.joy_2_up_n_i            <= joy_2_up_n_i;
+      ip.joy_2_down_n_i          <= joy_2_down_n_i;
+      ip.joy_2_left_n_i          <= joy_2_left_n_i;
+      ip.joy_2_right_n_i         <= joy_2_right_n_i;
+      ip.joy_2_fire_n_i          <= joy_2_fire_n_i;
+      ip.pot1_x_i                <= pot1_x_i;
+      ip.pot1_y_i                <= pot1_y_i;
+      ip.pot2_x_i                <= pot2_x_i;         -- Not used in current implementation
+      ip.pot2_y_i                <= pot2_y_i;         -- Not used in current implementation
+      ip.rtc_i                   <= rtc_i;
+
+      -- OUT Ports Mapping
+      -- Video output
+      video_ce_o              <= op.video_ce_o;
+      video_ce_ovl_o          <= op.video_ce_ovl_o;
+      video_red_o             <= op.video_red_o;
+      video_green_o           <= op.video_green_o;
+      video_blue_o            <= op.video_blue_o;
+      video_vs_o              <= op.video_vs_o;
+      video_hs_o              <= op.video_hs_o;
+      video_hblank_o          <= op.video_hblank_o;
+      video_vblank_o          <= op.video_vblank_o;
+      video_fl_o              <= op.video_fl_o;
+
+      -- Audio output (Signed PCM)
+      audio_left_o            <= op.audio_left_o;
+      audio_right_o           <= op.audio_right_o;
+
+      ram_addr_o              <= op.ram_addr_o;
+      ram_data_o              <= op.ram_data_o;
+      ram_bhe_n_o             <= op.ram_bhe_n_o;
+      ram_ble_n_o             <= op.ram_ble_n_o;
+      ram_we_n_o              <= op.ram_we_n_o;
+      ram_oe_n_o              <= op.ram_oe_n_o;
+
+      -- LEDs of the simulated Amiga
+      pwr_led_o               <= op.pwr_led_o;
+      fdd_led_o               <= op.fdd_led_o;
+
+      adf_wr_track_o          <= op.adf_wr_track_o;
+      adf_wr_req_o            <= op.adf_wr_req_o;
+      adf_avm_write_o         <= op.adf_avm_write_o;
+      adf_avm_read_o          <= op.adf_avm_read_o;
+      adf_avm_address_o       <= op.adf_avm_address_o;
+      adf_avm_writedata_o     <= op.adf_avm_writedata_o;
+      adf_avm_byteenable_o    <= op.adf_avm_byteenable_o;
+      adf_avm_burstcount_o    <= op.adf_avm_burstcount_o;
+
+      hwf_fdd_ctrl_o          <= op.hwf_fdd_ctrl_o;
+      hwf_motor_on_o          <= op.hwf_motor_on_o;
+      hwf_rd_en_o             <= op.hwf_rd_en_o;
+      hwf_dsksync_o           <= op.hwf_dsksync_o;
+      hwf_served_gray_o       <= op.hwf_served_gray_o;
+      hwf_eng_sig_o           <= op.hwf_eng_sig_o;
+      hwf_eng_ses_o           <= op.hwf_eng_ses_o;
+      hwf_eng_done_o          <= op.hwf_eng_done_o;
+      hwf_eng_c64_o           <= op.hwf_eng_c64_o;
+      hwf_eng_c256_o          <= op.hwf_eng_c256_o;
+      hwf_serving_o           <= op.hwf_serving_o;
+      hwf_serving_data_o      <= op.hwf_serving_data_o;
+      hwf_pau_sig_o           <= op.hwf_pau_sig_o;
+      hwf_pau_att_o           <= op.hwf_pau_att_o;
+      hwf_pau_c64_o           <= op.hwf_pau_c64_o;
+      hwf_pau_c256_o          <= op.hwf_pau_c256_o;
+      hwf_pau_tap_o           <= op.hwf_pau_tap_o;
+      hwf_pau_ws_o            <= op.hwf_pau_ws_o;
+      hwf_wr_valid_o          <= op.hwf_wr_valid_o;
+      hwf_wr_data_o           <= op.hwf_wr_data_o;
+      hwf_wr_session_o        <= op.hwf_wr_session_o;
+      hwf_wr_abort_o          <= op.hwf_wr_abort_o;
+      hwf_wr_precomp_o        <= op.hwf_wr_precomp_o;
+      hwf_wr_track_o          <= op.hwf_wr_track_o;
+
    ---------------------------------------------------------------------------
    -- Reset
    ---------------------------------------------------------------------------
@@ -573,10 +837,10 @@ begin
    -- to 4 video frames internally. While the QNICE Shell holds the M2M reset,
    -- the Kickstart ROM is streamed into the kick BRAM (mandatory auto-load),
    -- so the Amiga only ever starts with a valid Kickstart in place.
-   reset_proc : process (clk_main_i)
+   reset_proc : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
-         amiga_rst <= reset_hard_i or reset_soft_i or kbd_core_reset;
+      if rising_edge(ip.clk_main_i) then
+         amiga_rst <= ip.reset_hard_i or ip.reset_soft_i or kbd_core_reset;
       end if;
    end process reset_proc;
 
@@ -584,9 +848,9 @@ begin
    -- Amiga clock enables (7.09 MHz, quadrature, colour clock, E-clock)
    ---------------------------------------------------------------------------
 
-   i_amiga_clk : amiga_clk
+   i_amiga_clk : entity work.amiga_clk
       port map (
-         clk_28   => clk_main_i,
+         clk_28   => ip.clk_main_i,
          clk7_en  => clk7_en,
          clk7n_en => clk7n_en,
          c1       => c1,
@@ -605,9 +869,9 @@ begin
    -- condition is evaluated one cycle ahead. Both held '0' in CPU reset.
    ---------------------------------------------------------------------------
 
-   cpu_phase_proc : process (clk_main_i)
+   cpu_phase_proc : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
+      if rising_edge(ip.clk_main_i) then
          if cpu_reset_n = '0' then
             cpu_ph1 <= '0';
             cpu_ph2 <= '0';
@@ -622,55 +886,55 @@ begin
    -- CPU: fx68k via cpu_wrapper (68000, no caches, no fast RAM)
    ---------------------------------------------------------------------------
 
-   i_cpu_wrapper : cpu_wrapper
+   i_cpu_wrapper : entity work.cpu_wrapper
       port map (
-         reset           => cpu_reset_n,         -- active low, from minimig
-         reset_out       => cpu_reset_out_n,     -- fx68k RESET instruction feedback
+          reset           => cpu_reset_n         -- active low, from minimig
+         ,reset_out       => cpu_reset_out_n     -- fx68k RESET instruction feedback
 
-         clk             => clk_main_i,
-         ph1             => cpu_ph1,
-         ph2             => cpu_ph2,
+         ,clk             => ip.clk_main_i
+         ,ph1             => cpu_ph1
+         ,ph2             => cpu_ph2
 
-         cpucfg          => "00",                -- 68000; a constant, so that the
+         ,cpucfg          => "00"                -- 68000; a constant, so that the
                                                  -- muxes of the removed TG68K fold away
-         fastramcfg      => "000",               -- no Zorro fast RAM
-         cachecfg        => "000",               -- no caches
-         bootrom         => '0',                 -- normal A500 memory map
+         ,fastramcfg      => "000"               -- no Zorro fast RAM
+         ,cachecfg        => "000"               -- no caches
+         ,bootrom         => '0'                 -- normal A500 memory map
 
-         chip_addr       => cpu_addr,
-         chip_dout       => cpu_dout,
-         chip_din        => cpu_din,
-         chip_as         => cpu_as_n,
-         chip_uds        => cpu_uds_n,
-         chip_lds        => cpu_lds_n,
-         chip_rw         => cpu_rw,
-         chip_dtack      => cpu_dtack_n,
-         chip_ipl        => cpu_ipl_n,
+         ,chip_addr       => cpu_addr
+         ,chip_dout       => cpu_dout
+         ,chip_din        => cpu_din
+         ,chip_as         => cpu_as_n
+         ,chip_uds        => cpu_uds_n
+         ,chip_lds        => cpu_lds_n
+         ,chip_rw         => cpu_rw
+         ,chip_dtack      => cpu_dtack_n
+         ,chip_ipl        => cpu_ipl_n
 
-         fastchip_dout   => x"0000",
-         fastchip_sel    => open,
-         fastchip_lds    => open,
-         fastchip_uds    => open,
-         fastchip_rnw    => open,
-         fastchip_lw     => open,
-         fastchip_selack => '0',
-         fastchip_ready  => '0',
+         ,fastchip_dout   => x"0000"
+         ,fastchip_sel    => open
+         ,fastchip_lds    => open
+         ,fastchip_uds    => open
+         ,fastchip_rnw    => open
+         ,fastchip_lw     => open
+         ,fastchip_selack => '0'
+         ,fastchip_ready  => '0'
 
-         ramsel          => open,
-         ramaddr         => open,
-         ramdin          => open,
-         ramdout         => x"0000",
-         ramready        => '0',
-         ramlds          => open,
-         ramuds          => open,
-         ramshared       => open,
+         ,ramsel          => open
+         ,ramaddr         => open
+         ,ramdin          => open
+         ,ramdout         => x"0000"
+         ,ramready        => '0' 
+         ,ramlds          => open
+         ,ramuds          => open
+         ,ramshared       => open
 
-         toccata_ena     => open,
-         toccata_base    => open,
+         ,toccata_ena     => open
+         ,toccata_base    => open
 
-         cpustate        => open,
-         cacr            => open,
-         nmi_addr        => cpu_nmi_addr
+         ,cpustate        => open
+         ,cacr            => open
+         ,nmi_addr        => cpu_nmi_addr
       ); -- i_cpu_wrapper
 
    ---------------------------------------------------------------------------
@@ -682,13 +946,13 @@ begin
 
    i_amiga_config : entity work.amiga_config
       port map (
-         clk_main_i       => clk_main_i,
+         clk_main_i       => ip.clk_main_i,
          reset_i          => amiga_rst,
-         slow_ram_i       => slow_ram_i,
+         slow_ram_i       => ip.slow_ram_i,
          -- how many Amiga units the Drive Settings "Drives" radio selects,
          -- minus one (C_MENU_DRIVES_* in mega65.vhd); independent of what
          -- each unit is. The standard configuration is one unit.
-         floppy_drives_i  => drv_count_i,
+         floppy_drives_i  => ip.drv_count_i,
          io_uio_o         => io_uio,
          io_strobe_o      => cfg_strobe,
          io_din_o         => cfg_din,
@@ -718,49 +982,49 @@ begin
          G_BASE_DF2 => G_ADF_BASE_DF2
       )
       port map (
-         clk_main_i          => clk_main_i,
+         clk_main_i          => ip.clk_main_i,
          reset_i             => amiga_rst,
          bus_grant_i         => cfg_done,
-         disk_mounted_i      => adf_mounted_i,
-         disk_tracks_i       => adf_tracks_i,
+         disk_mounted_i      => ip.adf_mounted_i,
+         disk_tracks_i       => ip.adf_tracks_i,
 
-         write_en_i          => adf_writable_i,
-         wr_track_o          => adf_wr_track_o,
-         wr_req_o            => adf_wr_req_o,
-         wr_ack_i            => adf_wr_ack_i,
+         write_en_i          => ip.adf_writable_i,
+         wr_track_o          => op.adf_wr_track_o,
+         wr_req_o            => op.adf_wr_req_o,
+         wr_ack_i            => ip.adf_wr_ack_i,
 
          -- Drive configuration, real-disk presence and the reconstructed
          -- word stream from the front-end (mega65.vhd)
-         adf_en_i            => hwf_adf_en_i,
-         phys_unit_i         => hwf_phys_unit_i,
-         phys_en_i           => hwf_phys_en_i,
-         phys_present_i      => hwf_present_i,
-         phys_rd_data_i      => hwf_rd_data_i,
-         phys_rd_empty_i     => hwf_rd_empty_i,
+         adf_en_i            => ip.hwf_adf_en_i,
+         phys_unit_i         => ip.hwf_phys_unit_i,
+         phys_en_i           => ip.hwf_phys_en_i,
+         phys_present_i      => ip.hwf_present_i,
+         phys_rd_data_i      => ip.hwf_rd_data_i,
+         phys_rd_empty_i     => ip.hwf_rd_empty_i,
          phys_rd_en_o        => s_hwf_rd_en,
-         dsksync_o           => hwf_dsksync_o,
-         phys_served_gray_o  => hwf_served_gray_o,
-         phys_sig_o          => hwf_eng_sig_o,
-         phys_sig_ses_o      => hwf_eng_ses_o,
-         phys_sig_done_o     => hwf_eng_done_o,
-         phys_sig_c64_o      => hwf_eng_c64_o,
-         phys_sig_c256_o     => hwf_eng_c256_o,
-         phys_serving_o      => hwf_serving_o,
-         phys_data_o         => hwf_serving_data_o,
+         dsksync_o           => op.hwf_dsksync_o,
+         phys_served_gray_o  => op.hwf_served_gray_o,
+         phys_sig_o          => op.hwf_eng_sig_o,
+         phys_sig_ses_o      => op.hwf_eng_ses_o,
+         phys_sig_done_o     => op.hwf_eng_done_o,
+         phys_sig_c64_o      => op.hwf_eng_c64_o,
+         phys_sig_c256_o     => op.hwf_eng_c256_o,
+         phys_serving_o      => op.hwf_serving_o,
+         phys_data_o         => op.hwf_serving_data_o,
 
          -- Hardware Floppy write episode (doc/developers/hardware-floppy.md,
          -- section 6.3)
-         phys_wr_level_i     => hwf_wr_level_i,
-         phys_wr_busy_i      => hwf_wr_busy_i,
-         phys_wr_ok_i        => hwf_wr_ok_i,
-         phys_sel_i          => hwf_selected_i,
-         phys_wr_precmode_i  => hwf_wr_precmode_i,
-         phys_wr_valid_o     => hwf_wr_valid_o,
-         phys_wr_data_o      => hwf_wr_data_o,
-         phys_wr_session_o   => hwf_wr_session_o,
-         phys_wr_abort_o     => hwf_wr_abort_o,
-         phys_wr_precomp_o   => hwf_wr_precomp_o,
-         phys_wr_track_o     => hwf_wr_track_o,
+         phys_wr_level_i     => ip.hwf_wr_level_i,
+         phys_wr_busy_i      => ip.hwf_wr_busy_i,
+         phys_wr_ok_i        => ip.hwf_wr_ok_i,
+         phys_sel_i          => ip.hwf_selected_i,
+         phys_wr_precmode_i  => ip.hwf_wr_precmode_i,
+         phys_wr_valid_o     => op.hwf_wr_valid_o,
+         phys_wr_data_o      => op.hwf_wr_data_o,
+         phys_wr_session_o   => op.hwf_wr_session_o,
+         phys_wr_abort_o     => op.hwf_wr_abort_o,
+         phys_wr_precomp_o   => op.hwf_wr_precomp_o,
+         phys_wr_track_o     => op.hwf_wr_track_o,
 
          io_fpga_o           => io_fpga,
          io_strobe_o         => eng_strobe,
@@ -789,7 +1053,7 @@ begin
    -- paula_floppy.v and doc/developers/hardware-floppy.md, section 5). No
    -- effect when no physical drive is configured: the FIFO stays empty, the
    -- engine never pops, obs_stb never pulses.
-   hwf_rd_en_o <= s_hwf_rd_en;
+   op.hwf_rd_en_o <= s_hwf_rd_en;
 
    -- The pop is qualified with rd_empty: the engine's ST_IDLE drain
    -- re-asserts phys_rd_en_o for one extra cycle when it drains the last word
@@ -799,12 +1063,12 @@ begin
    -- head (a lap-old word), which Paula's newest-wins receiver would then
    -- publish over the real word, masking WORDEQUAL and the byte stream. With
    -- it, obs_stb mirrors the actual pops of the FIFO, one per real word.
-   p_hwf_obs : process (clk_main_i)
+   p_hwf_obs : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
+      if rising_edge(ip.clk_main_i) then
          hwf_obs_stb <= '0';
-         if s_hwf_rd_en = '1' and hwf_rd_empty_i = '0' then
-            hwf_obs_word <= hwf_rd_data_i;    -- FWFT: the word being popped
+         if s_hwf_rd_en = '1' and ip.hwf_rd_empty_i = '0' then
+            hwf_obs_word <= ip.hwf_rd_data_i;    -- FWFT: the word being popped
             hwf_obs_stb  <= '1';
          end if;
       end if;
@@ -834,11 +1098,11 @@ begin
    --     and the .adf would end up with a torn sector. adf_quiet therefore
    --     only counts up while the master side is idle as well, and the flush
    --     waits for a run of quiet cycles.
-   p_adf_cache_flush : process (clk_main_i)
+   p_adf_cache_flush : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
-         adf_mounted_q <= adf_mounted_i;
-         if adf_mounted_i /= adf_mounted_q then
+      if rising_edge(ip.clk_main_i) then
+         adf_mounted_q <= ip.adf_mounted_i;
+         if ip.adf_mounted_i /= adf_mounted_q then
             adf_flush_req <= '1';
          elsif adf_flush_req = '1' and adf_quiet = C_ADF_QUIET then
             adf_flush_req <= '0';                 -- the reset below is asserted
@@ -862,7 +1126,7 @@ begin
          G_DATA_SIZE    => 16
       )
       port map (
-         clk_i                 => clk_main_i,
+         clk_i                 => ip.clk_main_i,
          rst_i                 => adf_cache_rst,
          s_avm_waitrequest_o   => flp_avm_waitrequest,
          s_avm_write_i         => flp_avm_write,
@@ -873,19 +1137,19 @@ begin
          s_avm_burstcount_i    => flp_avm_burstcount,
          s_avm_readdata_o      => flp_avm_readdata,
          s_avm_readdatavalid_o => flp_avm_readdatavalid,
-         m_avm_waitrequest_i   => adf_avm_waitrequest_i,
+         m_avm_waitrequest_i   => ip.adf_avm_waitrequest_i,
          m_avm_write_o         => adf_avm_write_int,
          m_avm_read_o          => adf_avm_read_int,
-         m_avm_address_o       => adf_avm_address_o,
-         m_avm_writedata_o     => adf_avm_writedata_o,
-         m_avm_byteenable_o    => adf_avm_byteenable_o,
-         m_avm_burstcount_o    => adf_avm_burstcount_o,
-         m_avm_readdata_i      => adf_avm_readdata_i,
-         m_avm_readdatavalid_i => adf_avm_readdatavalid_i
+         m_avm_address_o       => op.adf_avm_address_o,
+         m_avm_writedata_o     => op.adf_avm_writedata_o,
+         m_avm_byteenable_o    => op.adf_avm_byteenable_o,
+         m_avm_burstcount_o    => op.adf_avm_burstcount_o,
+         m_avm_readdata_i      => ip.adf_avm_readdata_i,
+         m_avm_readdatavalid_i => ip.adf_avm_readdatavalid_i
       ); -- i_avm_cache
 
-   adf_avm_write_o <= adf_avm_write_int;
-   adf_avm_read_o  <= adf_avm_read_int;
+   op.adf_avm_write_o <= adf_avm_write_int;
+   op.adf_avm_read_o  <= adf_avm_read_int;
 
    ---------------------------------------------------------------------------
    -- Keyboard: MEGA65 keys -> raw Amiga scancode events
@@ -893,12 +1157,12 @@ begin
 
    i_keyboard : entity work.keyboard
       port map (
-         clk_main_i         => clk_main_i,
+         clk_main_i         => ip.clk_main_i,
          reset_i            => amiga_rst,
 
-         kb_key_num_i       => kb_key_num_i,
-         kb_key_pressed_n_i => kb_key_pressed_n_i,
-         keyboard_mode_i    => keyboard_mode_i,
+         kb_key_num_i       => ip.kb_key_num_i,
+         kb_key_pressed_n_i => ip.kb_key_pressed_n_i,
+         keyboard_mode_i    => ip.keyboard_mode_i,
 
          kbd_mouse_data_o   => kbd_mouse_data,
          kbd_mouse_type_o   => kbd_mouse_type,
@@ -925,8 +1189,8 @@ begin
    -- doc/developers/architecture.md, section Mouse and joystick.
    ---------------------------------------------------------------------------
 
-   joy1_n <= "1111111111" & '1' & joy_1_fire_n_i & joy_1_up_n_i & joy_1_down_n_i & joy_1_left_n_i & joy_1_right_n_i;
-   joy2_n <= "1111111111" & '1' & joy_2_fire_n_i & joy_2_up_n_i & joy_2_down_n_i & joy_2_left_n_i & joy_2_right_n_i;
+   joy1_n <= "1111111111" & '1' & ip.joy_1_fire_n_i & ip.joy_1_up_n_i & ip.joy_1_down_n_i & ip.joy_1_left_n_i & ip.joy_1_right_n_i;
+   joy2_n <= "1111111111" & '1' & ip.joy_2_fire_n_i & ip.joy_2_up_n_i & ip.joy_2_down_n_i & ip.joy_2_left_n_i & ip.joy_2_right_n_i;
 
    -- Mouse buttons, active high {middle, right, left} (mouse_btn of userio.v).
    -- The left button sits on the fire pin of the mouse port and reaches CIA-A
@@ -944,13 +1208,13 @@ begin
    -- re-arms within one sampler cycle (about 0.5 ms) once the line is driven
    -- high again. Details: doc/developers/architecture.md, section Mouse and
    -- joystick.
-   pot_buttons : process (clk_main_i)
+   pot_buttons : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
+      if rising_edge(ip.clk_main_i) then
          -- right button, DB9 pin 9: pot1_x in the framework (its POTX), while
          -- the Amiga reads this pin through its "Y" channel DATLY. Bit 7 set
          -- = line driven high (the framework sampler delivers 255-x).
-         if pot1_x_i(7) = '1' then
+         if ip.pot1_x_i(7) = '1' then
             rmb_capable  <= '1';
             rmb_watchdog <= 0;
          elsif rmb_capable = '1' then
@@ -962,7 +1226,7 @@ begin
          end if;
 
          -- middle button, DB9 pin 5 (MEGA65: POTY = pot1_y / Amiga: DATLX)
-         if pot1_y_i(7) = '1' then
+         if ip.pot1_y_i(7) = '1' then
             mmb_capable  <= '1';
             mmb_watchdog <= 0;
          elsif mmb_capable = '1' then
@@ -982,17 +1246,17 @@ begin
       end if;
    end process pot_buttons;
 
-   pot_rmb   <= rmb_capable and not pot1_x_i(7);
-   pot_mmb   <= mmb_capable and not pot1_y_i(7);
+   pot_rmb   <= rmb_capable and not ip.pot1_x_i(7);
+   pot_mmb   <= mmb_capable and not ip.pot1_y_i(7);
    mouse_btn <= pot_mmb & (kbd_mouse_rmb or pot_rmb) & '0';
 
    ---------------------------------------------------------------------------
    -- Hardware Floppy: one-hot physical-unit mask for paula_floppy's muxes
    ---------------------------------------------------------------------------
 
-   hwf_phys_mask <= "0001" when hwf_phys_en_i = '1' and hwf_phys_unit_i = "00" else
-                    "0010" when hwf_phys_en_i = '1' and hwf_phys_unit_i = "01" else
-                    "0100" when hwf_phys_en_i = '1' and hwf_phys_unit_i = "10" else
+   hwf_phys_mask <= "0001" when ip.hwf_phys_en_i = '1' and ip.hwf_phys_unit_i = "00" else
+                    "0010" when ip.hwf_phys_en_i = '1' and ip.hwf_phys_unit_i = "01" else
+                    "0100" when ip.hwf_phys_en_i = '1' and ip.hwf_phys_unit_i = "10" else
                     "0000";
 
    ---------------------------------------------------------------------------
@@ -1002,95 +1266,127 @@ begin
    -- i_minimig : minimig_m65
    i_minimig : entity work.minimig_m65A
       port map (
-         cpu_address    => cpu_addr,
-         cpu_data       => cpu_dout,
-         cpudata_in     => cpu_din,
-         cpu_ipl_n      => cpu_ipl_n,
-         cpu_as_n       => cpu_as_n,
-         cpu_uds_n      => cpu_uds_n,
-         cpu_lds_n      => cpu_lds_n,
-         cpu_r_w        => cpu_rw,
-         cpu_dtack_n    => cpu_dtack_n,
-         cpu_reset_n    => cpu_reset_n,
-         cpu_reset_in_n => cpu_reset_out_n,
-         nmi_addr       => cpu_nmi_addr,
+          cpu_address    => cpu_addr
+         ,cpu_data       => cpu_dout
+         ,cpudata_in     => cpu_din
+         ,cpu_ipl_n      => cpu_ipl_n
+         ,cpu_as_n       => cpu_as_n
+         ,cpu_uds_n      => cpu_uds_n
+         ,cpu_lds_n      => cpu_lds_n
+         ,cpu_r_w        => cpu_rw
+         ,cpu_dtack_n    => cpu_dtack_n
+         ,cpu_reset_n    => cpu_reset_n
+         ,cpu_reset_in_n => cpu_reset_out_n
+         ,nmi_addr       => cpu_nmi_addr
 
-         ram_data       => ram_data_o,
-         ramdata_in     => ram_data_i,
-         ram_address    => ram_addr_o,
-         ram_bhe_n      => ram_bhe_n_o,
-         ram_ble_n      => ram_ble_n_o,
-         ram_we_n       => ram_we_n_o,
-         ram_oe_n       => ram_oe_n_o,
+         ,ram_data       => op.ram_data_o
+         ,ramdata_in     => ip.ram_data_i
+         ,ram_address    => op.ram_addr_o
+         ,ram_bhe_n      => op.ram_bhe_n_o
+         ,ram_ble_n      => op.ram_ble_n_o
+         ,ram_we_n       => op.ram_we_n_o
+         ,ram_oe_n       => op.ram_oe_n_o
 
-         rst_ext        => amiga_rst,
-         rst_out        => open,
-         clk            => clk_main_i,
-         clk7_en        => clk7_en,
-         clk7n_en       => clk7n_en,
-         c1             => c1,
-         c3             => c3,
-         cck            => cck,
-         eclk           => eclk,
+         ,chip48         => (others => '0')
 
-         joy1_n         => joy1_n,
-         joy2_n         => joy2_n,
-         mouse_btn      => mouse_btn,
-         kms_level      => kms_level,
-         kbd_mouse_type => kbd_mouse_type,
-         kbd_mouse_data => kbd_mouse_data,
-         kbd_ack        => kbd_ack,
+         ,rst_ext        => amiga_rst
+         ,rst_out        => open
+         ,clk            => ip.clk_main_i
+         ,clk7_en        => clk7_en
+         ,clk7n_en       => clk7n_en
+         ,c1             => c1
+         ,c3             => c3
+         ,cck            => cck
+         ,eclk           => eclk
 
-         pwr_led        => pwr_led,
-         fdd_led        => fdd_led_o,
-         hdd_led        => open,
+         ,rxd                   => '1'                 -- no serial port
+         ,txd                   => open                 -- no serial port
+         ,cts                   => '1'                 -- no serial port
+         ,rts                   => open                 -- no serial port
+         ,dtr                   => open                 -- no serial port
+         ,dsr                   => '1'                 -- no serial port
+         ,cd                    => '1'                 -- no serial port
+         ,ri                    => '1'                 -- no serial port
+
+
+         ,joy1_n         => joy1_n
+         ,joy2_n         => joy2_n
+         ,joy3_n         => (others => '1')       -- no joystick 3
+         ,joy4_n         => (others => '1')       -- no joystick 4
+         ,joya1          => (others => '0')       -- no joystick 1 analog
+         ,joya2          => (others => '0')       -- no joystick 2 analog
+         ,mouse_btn      => mouse_btn
+         ,kms_level      => kms_level
+         ,kbd_mouse_type => kbd_mouse_type
+         ,kbd_mouse_data => kbd_mouse_data
+         ,kbd_ack        => kbd_ack
+
+         ,pwr_led        => pwr_led
+         ,fdd_led        => op.fdd_led_o
+         ,hdd_led        => open
 
          -- Hardware Floppy: CIA-B taps out, real drive status in (the
          -- one-hot mask keeps every mux bit-identical when the feature is
          -- off; the status levels are already clk_main-synced in mega65.vhd)
-         fdd_ctrl          => hwf_fdd_ctrl_o,
-         fdd_motor_on      => hwf_motor_on_o,
-         fdd_dsig          => hwf_pau_sig_o,
-         fdd_datt          => hwf_pau_att_o,
-         fdd_dc64          => hwf_pau_c64_o,
-         fdd_dc256         => hwf_pau_c256_o,
-         fdd_dtap          => hwf_pau_tap_o,
-         fdd_dws           => hwf_pau_ws_o,
-         fdd_obs_word      => hwf_obs_word,
-         fdd_obs_stb       => hwf_obs_stb,
-         fdd_obs_legacy    => hwf_obs_legacy_i,
-         fdd_phys_mask     => hwf_phys_mask,
-         fdd_phys_change_n => hwf_change_n_i,
-         fdd_phys_wprot_n  => hwf_wprot_n_i,
-         fdd_phys_track0_n => hwf_track0_n_i,
-         fdd_phys_ready_n  => hwf_ready_n_i,
-         fdd_phys_index    => hwf_index_i,
+         ,fdd_ctrl          => op.hwf_fdd_ctrl_o
+         ,fdd_motor_on      => op.hwf_motor_on_o
+         ,fdd_dsig          => op.hwf_pau_sig_o
+         ,fdd_datt          => op.hwf_pau_att_o
+         ,fdd_dc64          => op.hwf_pau_c64_o
+         ,fdd_dc256         => op.hwf_pau_c256_o
+         ,fdd_dtap          => op.hwf_pau_tap_o
+         ,fdd_dws           => op.hwf_pau_ws_o
+         ,fdd_obs_word      => hwf_obs_word
+         ,fdd_obs_stb       => hwf_obs_stb
+         ,fdd_obs_legacy    => ip.hwf_obs_legacy_i
+         ,fdd_phys_mask     => hwf_phys_mask
+         ,fdd_phys_change_n => ip.hwf_change_n_i
+         ,fdd_phys_wprot_n  => ip.hwf_wprot_n_i
+         ,fdd_phys_track0_n => ip.hwf_track0_n_i
+         ,fdd_phys_ready_n  => ip.hwf_ready_n_i
+         ,fdd_phys_index    => ip.hwf_index_i
 
-         rtc            => rtc_i,
+         ,rtc            => ip.rtc_i
 
-         io_uio         => io_uio,
-         io_fpga        => io_fpga,
-         io_strobe      => io_strobe,
-         io_wait        => io_wait,
-         io_din         => io_din,
-         io_dout        => io_dout,
+         ,io_uio         => io_uio
+         ,io_fpga        => io_fpga
+         ,io_strobe      => io_strobe
+         ,io_wait        => io_wait
+         ,io_din         => io_din
+         ,io_dout        => io_dout
 
-         hsync_n        => vid_hsync_n,
-         vsync_n        => vid_vsync_n,
-         hblank         => vid_hblank,
-         vblank         => vid_vblank,
-         red            => video_red_o,
-         green          => video_green_o,
-         blue           => video_blue_o,
-         ce_pix         => open,                 -- we use the frame-locked CE instead
-         res            => vid_res,
-         lace           => open,                 -- would only gate the analog scandoubler
+         ,hsync_n        => vid_hsync_n
+         ,vsync_n        => vid_vsync_n
+         ,hblank         => vid_hblank
+         ,vblank         => vid_vblank
+         ,red            => op.video_red_o
+         ,green          => op.video_green_o
+         ,blue           => op.video_blue_o
+         ,ce_pix         => open                 -- we use the frame-locked CE instead
+         ,res            => vid_res
+         ,lace           => open                 -- would only gate the analog scandoubler
                                                  -- (MiSTer: "& ~lace"); VGA keeps bob
-         field1         => video_fl_o,           -- field identity for ascal's weave deinterlacer
+         ,field1         => op.video_fl_o           -- field identity for ascal's weave deinterlacer
                                                  -- (as MiSTer: assign VGA_F1 = field1)
+         ,ldata          => aud_ldata
+         ,rdata          => aud_rdata
 
-         ldata          => aud_ldata,
-         rdata          => aud_rdata
+         ,toccata_ena           => '0'                 -- Not exposed outside of Amiga Core Module. connect to configurable register in future if needed
+         ,toccata_base          => (others=>'0')       -- Not Exposed outside of Amiga Core Module. connect to configurable register in future if needed
+         ,toccata_aud_left      => open                -- Not Exposed outside of Amiga Core Module, if used likely to be  combined with audio mixer module in future, so not exposed outside of Amiga Core Module
+         ,toccata_aud_right     => open                -- Not Exposed outside of Amiga Core Module, if used likely to be  combined with audio mixer module in future, so not exposed outside of Amiga Core Module
+
+         -- No IDE interface connected
+         ,ide_ena               => open
+         ,ide_fast              => open
+         ,ide_ext_irq           => '0'
+         ,ide_req               => open
+         ,ide_address           => (others => '0')
+         ,ide_write             => '0'
+         ,ide_writedata         => (others => '0')
+         ,ide_read              => '0'
+         ,ide_readdata          => open
+
       ); -- i_minimig
 
    ---------------------------------------------------------------------------
@@ -1104,19 +1400,19 @@ begin
 
    vid_vs         <= not vid_vsync_n;
 
-   video_hs_o     <= not vid_hsync_n;
-   video_vs_o     <= vid_vs;
-   video_hblank_o <= vid_hblank;
-   video_vblank_o <= vid_vblank;
+   op.video_hs_o     <= not vid_hsync_n;
+   op.video_vs_o     <= vid_vs;
+   op.video_hblank_o <= vid_hblank;
+   op.video_vblank_o <= vid_vblank;
 
    -- frame-locked pixel clock enable: 7.09 MHz for all-lores frames,
    -- 14.19 MHz for frames that contained any hires line. 14.19 MHz is half of
    -- video_clk, so the analog scandoubler runs as a plain line doubler
    -- (VGA_LINEDOUBLER in globals.vhd); MiSTer's Hq2x needs four clocks per
    -- pixel and would drop every second hires pixel.
-   video_ce_proc : process (clk_main_i)
+   video_ce_proc : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
+      if rising_edge(ip.clk_main_i) then
          if vid_hblank = '0' and vid_vblank = '0' then
             fs_res <= fs_res or vid_res;
          end if;
@@ -1128,19 +1424,19 @@ begin
       end if;
    end process video_ce_proc;
 
-   video_ce_o     <= clk7_en or (clk7n_en and frame_hires);
+   op.video_ce_o     <= clk7_en or (clk7n_en and frame_hires);
 
    -- OSM overlay / analog sampling: full 28.375 MHz post-scandoubler rate in
    -- the Standard VGA mode; half rate (14.19 MHz) when the scandoubler is
    -- bypassed in the retro 15 kHz modes (same scheme as C64MEGA65 main.vhd)
-   ce_ovl_proc : process (clk_main_i)
+   ce_ovl_proc : process (ip.clk_main_i)
    begin
-      if rising_edge(clk_main_i) then
+      if rising_edge(ip.clk_main_i) then
          vid_ce_ovl_half <= not vid_ce_ovl_half;
       end if;
    end process ce_ovl_proc;
 
-   video_ce_ovl_o <= '1' when video_retro15khz_i = '0' else vid_ce_ovl_half;
+   op.video_ce_ovl_o <= '1' when ip.video_retro15khz_i = '0' else vid_ce_ovl_half;
 
    ---------------------------------------------------------------------------
    -- Audio: Paula 15-bit signed -> A500/LED output filters + stereo crossfeed
@@ -1148,7 +1444,7 @@ begin
    -- OSM master volume
    ---------------------------------------------------------------------------
 
-   pwr_led_o <= pwr_led;
+   op.pwr_led_o <= pwr_led;
 
    -- Both channels are time-multiplexed through each IIR on this enable pair,
    -- so every channel updates at the 7.09 MHz rate the coefficients expect
@@ -1156,13 +1452,13 @@ begin
 
    i_audio_filters : entity work.audio_filters
       port map (
-         clk_main_i    => clk_main_i,
+         clk_main_i    => ip.clk_main_i,
          reset_i       => amiga_rst,
          ce_i          => aud_ce,
          ldata_i       => aud_ldata,
          rdata_i       => aud_rdata,
-         a500_filter_i => audio_a500_filter_i,
-         led_filter_i  => audio_led_filter_i,
+         a500_filter_i => ip.audio_a500_filter_i,
+         led_filter_i  => ip.audio_led_filter_i,
          stereo_mix_i  => audio_stereo_mix_i,
          pwr_led_i     => pwr_led,
          audio_left_o  => flt_audio_l,
@@ -1178,17 +1474,17 @@ begin
    -- the volume affects both outputs equally. Paula's own per-channel volume
    -- registers and the 4-channel mix stay untouched upstream: this stage is
    -- the volume knob on the monitor, not part of the simulated machine.
-   audio_volume_proc : process (clk_main_i)
+   audio_volume_proc : process (ip.clk_main_i)
       variable gain   : signed(16 downto 0);
       variable prod_l : signed(32 downto 0);
       variable prod_r : signed(32 downto 0);
    begin
-      if rising_edge(clk_main_i) then
-         gain          := signed('0' & std_logic_vector(C_VOL_LUT(audio_volume_i)));
+      if rising_edge(ip.clk_main_i) then
+         gain          := signed('0' & std_logic_vector(C_VOL_LUT(ip.audio_volume_i)));
          prod_l        := flt_audio_l * gain;               -- signed(16) x signed(17) = signed(33)
          prod_r        := flt_audio_r * gain;
-         audio_left_o  <= prod_l(30 downto 15);             -- arithmetic >>15: back to signed(16)
-         audio_right_o <= prod_r(30 downto 15);
+         op.audio_left_o  <= prod_l(30 downto 15);             -- arithmetic >>15: back to signed(16)
+         op.audio_right_o <= prod_r(30 downto 15);
       end if;
    end process audio_volume_proc;
 
