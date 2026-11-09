@@ -23,32 +23,6 @@
 //                                                                          //
 //--------------------------------------------------------------------------//
 //--------------------------------------------------------------------------//
-//                                                                          //
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026:                          //
-// Reduced to the 68000 (fx68k) path, running entirely on the 28.375 MHz    //
-// core clock:                                                              //
-//  * TG68KdotC_Kernel (68020, VHDL) is not instantiated; its output wires  //
-//    are tied to safe constants so the cpucfg muxes still elaborate. The   //
-//    parent must drive cpucfg with 2'b00.                                  //
-//  * The SDRAM/DDR3 cpu port (sdram_ctrl/ddram_ctrl + cpu cache in         //
-//    MiSTer's Minimig.sv) is not ported: all Amiga memory is BRAM behind   //
-//    the chip bus of minimig.v. ramsel is tied to 0, so every CPU cycle    //
-//    (including stray accesses to $DD4000-$DD5FFF, sel_dd) goes to the     //
-//    chip bus, where minimig_m68k_bridge.v always generates _dtack. This   //
-//    also prevents a hang: ramready is tied to 0 in AExp (no SDRAM         //
-//    controller), so routing a sel_dd access to the ramsel port, as the    //
-//    original does, would wait forever.                                    //
-//  * Toccata autoconfig is disabled (sound card logic not ported).         //
-//  * Zorro II/III fastram autoconfig logic is kept but self-disables       //
-//    with fastramcfg = 3'b000 (the only supported configuration).          //
-//  * The port list is unchanged for compile compatibility with the way     //
-//    MiSTer's Minimig.sv instantiates this module. The parent ties off the //
-//    unused inputs and leaves the unused outputs open.                     //
-//  * Original code is kept as comments; all changes carry a                //
-//    "MiSTer2MEGA65" provenance comment.                                   //
-//                                                                          //
-//--------------------------------------------------------------------------//
-//--------------------------------------------------------------------------//
 
 module cpu_wrapper
 (
@@ -59,7 +33,8 @@ module cpu_wrapper
 	input             ph1,
 	input             ph2,
 
-	input       [1:0] cpucfg,
+	input       [4:0] cpucfg,
+	input             ntsc,
 	input       [2:0] fastramcfg,
 	input       [2:0] cachecfg,
 	input             bootrom,
@@ -73,7 +48,11 @@ module cpu_wrapper
 	output reg        chip_rw,
 	input             chip_dtack,
 	input       [2:0] chip_ipl,
-	
+	input             chip32_en,
+	output reg        chip_long,
+	output reg [15:0] chip_din2,
+	input      [15:0] chip_dout2,
+
 	input      [15:0] fastchip_dout,
 	output reg        fastchip_sel,
 	output            fastchip_lds,
@@ -87,6 +66,7 @@ module cpu_wrapper
 	output     [28:1] ramaddr,
 	output     [15:0] ramdin,
 	input      [15:0] ramdout,
+	input      [15:0] ramdout2,
 	input             ramready,
 	output            ramlds,
 	output            ramuds,
@@ -95,86 +75,110 @@ module cpu_wrapper
 	output            toccata_ena,
 	output reg  [7:0] toccata_base,
 
+	output            a2065_ena,
+	output reg  [7:0] a2065_base,
+
+	input             cdtv_mode,
+	output reg  [7:0] cdtv_base,
+
+	input             ar_on,         // the Action Replay is fitted ($A80000-$AFFFFF through the chip bus)
+	output reg        ar_fetch = 0,  // an instruction fetch outside $A80000-$AFFFFF (one clock)
+
+	input      [15:0] cdtv_din,
+	input             cdtv_selack,
+
 	output reg  [1:0] cpustate,
 	output reg  [3:0] cacr,
-	output reg [31:0] nmi_addr
+	output reg [31:0] nmi_addr,
+
+	output reg        z2ram_ena,
+	output reg  [4:0] z3ram_base0,
+	output reg        z3ram_ena0,
+	output reg  [3:0] z3ram_base1,
+	output reg        z3ram_ena1,
+
+	output reg        rtg_ena,
+	output reg  [7:0] rtg_base,
+	output            rtg_reg_sel,
+
+	output            ramlong1,
+	output     [15:0] ramdin_lo,
+	input      [15:0] ramdout_hi,
+	input             ramready_l,
+	output            dcache_sw_en
 );
 
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: the SDRAM/DDR3 cpu port is
-// not ported (no sdram_ctrl/ddram_ctrl; all memory is BRAM on the chip bus).
-// ramsel is tied to 0 so all CPU cycles - including the otherwise never-acked
-// $DD4000-$DD5FFF (sel_dd) range - are routed to the chip bus, where
-// minimig_m68k_bridge.v always generates _dtack (defensive against bus hangs).
-// With 68000 (cpucfg=00) + fastramcfg=000 the original expression could only
-// ever assert via sel_dd anyway (sel_chipram/sel_kickram need turbo=cpucfg[1],
-// sel_zram needs autoconfig'd fastram, sel_rtg needs a 32-bit address).
-//assign ramsel       = cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
-//assign ramshared    = sel_dd;
-assign ramsel       = 1'b0;
-assign ramshared    = 1'b0;
+assign dcache_sw_en = 1'b1;
+
+wire        ec020      = (cpucfg[1:0] == 2'b11) & cpucfg[2];
+wire        ec030      = (cpucfg[1:0] == 2'b10) & cpucfg[2];
+wire        z3cpu      = cpucfg[1] & ~ec020;
+wire [31:0] cpu_addr_m = ec020 ? {8'd0, cpu_addr_p[23:0]} : cpu_addr_p;
+
+wire   ramsel_i     = cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
+assign ramsel       = ramsel_i & ~req_gate;
+assign ramshared    = sel_dd;
 
 // NMI
 always @(posedge clk) nmi_addr <= vbr + 32'h7c;
+reg [31:0] nmi_addr2;
+always @(posedge clk) nmi_addr2 <= vbr + 32'h7e;
 
-wire sel_z3ram0 = (cpu_addr[31:27] == z3ram_base0) && z3ram_ena0;
-wire sel_z3ram1 = (cpu_addr[31:28] == z3ram_base1) && z3ram_ena1;
-wire sel_z2ram  = !cpu_addr[31:24] && (cpu_addr[23] ^ |cpu_addr[22:21]) && z2ram_ena; // addr[23:21] = 1..4
-wire sel_zram   = sel_z3ram0 | sel_z3ram1 | sel_z2ram;
-wire sel_dd     = (cpu_addr[31:16] == 16'h00DD) && (cpu_addr[15:13] == 'b010);
-wire sel_rtg    = (cpu_addr[31:24] == 8'h02);
+wire sel_chipram;
+wire sel_kickram;
+wire sel_zram;
+wire sel_dd;
+wire sel_rtg;
+assign rtg_reg_sel = rtg_ena & (cpu_addr_m[31:24] == rtg_base) & cpu_addr_m[23] & ~|cpu_addr_m[22:16];
 
-// don't sel_kickram when writing
-wire sel_kickram   = !cpu_addr[31:24] && (&cpu_addr[23:19] || (cpu_addr[23:19] == 5'b11100)) && ckick && wr;	// $f8xxxx, e0xxxx
-wire sel_kicklower = !cpu_addr[31:24] && (cpu_addr[23:18] == 6'b111110);
-wire sel_chipram   = !cpu_addr[31:21] && cchip; 		             //$000000 - $1FFFFF
+memory_router u_memory_router
+(
+	.cpu_addr      (cpu_addr      ),
+	.cchip         (cchip         ),
+	.ckick         (ckick         ),
+	.wr            (wr            ),
+	.bootrom       (bootrom       ),
+	.cdtv_mode     (cdtv_mode     ),
+	.ar_on         (ar_on         ),
+	.z2ram_ena     (z2ram_ena     ),
+	.z3ram_base0   (z3ram_base0   ),
+	.z3ram_ena0    (z3ram_ena0    ),
+	.z3ram_base1   (z3ram_base1   ),
+	.z3ram_ena1    (z3ram_ena1    ),
+	.rtg_ena       (rtg_ena       ),
+	.rtg_base      ({rtg_base,1'b0}),
+	.sel_chipram   (sel_chipram   ),
+	.sel_kickram   (sel_kickram   ),
+	.sel_zram      (sel_zram      ),
+	.sel_dd        (sel_dd        ),
+	.sel_rtg       (sel_rtg       ),
+	.ramaddr       (ramaddr       )
+);
+
 
 // we route everything hrtmon related through cart.v (needs a couple of signals to
-// decide what to do, would not be good style to replicate that here). 
-wire sel_nmi_vector = (cpu_addr[31:2] == nmi_addr[31:2]) && (cpustate == 2);
+// decide what to do, would not be good style to replicate that here).
+wire sel_nmi_vector = ((cpu_addr[31:1] == nmi_addr[31:1]) || (cpu_addr[31:1] == nmi_addr2[31:1])) && (cpustate == 2);
 
-wire [15:0] ramdat;
 
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: SDRAM cpu-port outputs tied
-// inactive (ports kept only for compile compatibility - leave open in parent).
-//assign ramlds = sel_rtg ? uds_in : lds_in;
-//assign ramuds = sel_rtg ? lds_in : uds_in;
-//assign ramdin = sel_rtg ? {cpu_dout[7:0],cpu_dout[15:8]} : cpu_dout;
-assign ramlds = 1'b0;
-assign ramuds = 1'b0;
-assign ramdin = 16'h0000;
-assign ramdat = sel_rtg ? {ramdout[7:0], ramdout[15:8]}  : ramdout;
+assign ramlds = sel_rtg ? uds_in : lds_in;
+assign ramuds = sel_rtg ? lds_in : uds_in;
+assign ramdin = sel_rtg ? {cpu_dout[7:0],cpu_dout[15:8]} : cpu_dout;
 
-//       Main  DDx  RTG  8M  128M  256M
-//       ----  ---  ---  --  ----  ----
-//        SDR  DDR  RTG  Z2  Z3_0  Z3_1
-// 28      0    0    0   1    0     1
-// 27      0    0    0   1    1     X
-// 26      0    1    1   0    X     X
-// 25-23   0   111  110  0    X     X
-// supported configs: SDR + (Z2, Z3_1, Z3_0+Z3_1)
-
-// This is the mapping to the sram
-// map 00-1f to 00-1f (chipram), a0-ff to 20-7f. All non-fastram goes into the first
-// 8M block(SDRAM). This map should be the same as in minimig_sram_bridge.v
-// All Zorro RAM goes to DDR3
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: SDRAM cpu-port address
-// mapping tied to 0 - the SDRAM/DDR3 cpu port is not ported (see ramsel).
-//assign ramaddr[28]    = sel_zram & ~sel_z3ram0;
-//assign ramaddr[27]    = sel_zram & (~sel_z3ram1 | cpu_addr[27]);
-//assign ramaddr[26:23] = (sel_z3ram0 | sel_z3ram1) ? cpu_addr[26:23]: (sel_rtg ? 4'b1110 : {4{sel_dd}});
-//assign ramaddr[22:19] = {4{sel_dd}} | cpu_addr[22:19];
-//assign ramaddr[18]    =    sel_dd   | (sel_kicklower & bootrom) | cpu_addr[18];
-//assign ramaddr[17:16] = {2{sel_dd}} | cpu_addr[17:16];
-//assign ramaddr[15:1]  = cpu_addr[15:1];
-assign ramaddr[28:1]  = 28'd0;
-
-assign fastchip_lds = lds_in;
-assign fastchip_uds = uds_in;
+assign fastchip_lds = lds_in | req_gate;
+assign fastchip_uds = uds_in | req_gate;
 assign fastchip_rnw = wr;
 
 reg  [31:0] cpu_addr;
 reg  [15:0] cpu_dout;
-wire [15:0] cpu_din = ramsel ? ramdat : fastchip_selack ? fastchip_dout : {sel_autoconfig ? autocfg_data : chip_data[15:12], chip_data[11:0]};
+wire        zram_sel   = |ramaddr[28:26];
+wire  [1:0] ramdat_sel = {ramsel_i & zram_sel, ramsel_i & (~zram_sel | sel_rtg)};
+wire [15:0] cpu_din_o  = fastchip_selack ? fastchip_dout :
+                         cdtv_selack ? cdtv_din :
+                         {sel_autoconfig ? autocfg_data : chip_data[15:12], chip_data[11:0]};
+wire [15:0] cpu_din    = (ramdat_sel == 1) ? ramdout :
+                         (ramdat_sel == 2) ? ramdout2 :
+                         (ramdat_sel == 3) ? {ramdout2[7:0], ramdout2[15:8]} : cpu_din_o;
 reg         wr;
 reg         uds_in;
 reg         lds_in;
@@ -184,9 +188,9 @@ reg  [31:0] vbr;
 always @* begin
 	if(cpucfg[1:0]) begin
 		cpu_dout     = cpu_dout_p;
-		cpu_addr     = cpu_addr_p;
+		cpu_addr     = cpu_addr_m;
 		cpustate     = cpustate_p;
-		cacr         = cacr_p;
+		cacr         = cacr_m;
 		vbr          = vbr_p;
 		wr           = wr_p;
 		uds_in       = uds_p;
@@ -196,10 +200,12 @@ always @* begin
 		chip_rw      = c_rw;
 		chip_uds     = c_uds;
 		chip_lds     = c_lds;
-		chip_addr    = cpu_addr_p[23:1];
-		chip_din     = cpu_dout_p;
+		chip_addr    = ((c_long | w32_fl) & ~c_rw) ? {w32_adr, 1'b0} : if_go ? {if_a, if_lo} : cpu_addr_m[23:1];
+		chip_din     = ((c_long | w32_fl) & ~c_rw) ? w32_hi : cpu_dout_p;
+		chip_long    = c_long;
+		chip_din2    = cpu_dout_p;
 		chip_data    = chipdout_i;
-		fastchip_sel = cpu_req & !cpu_addr_p[31:24];
+		fastchip_sel = cpu_req & (!cpu_addr_m[31:24] | rtg_reg_sel) & ~req_gate;
 		fastchip_lw  = longword;
 	end
 	else begin
@@ -218,62 +224,91 @@ always @* begin
 		chip_lds     = lds_o;
 		chip_addr    = cpu_addr_o[23:1];
 		chip_din     = cpu_dout_o;
+		chip_long    = 0;
+		chip_din2    = 0;
 		chip_data    = chip_dout;
 		fastchip_sel = 0;
 		fastchip_lw  = 0;
 	end
 end
 
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: the TG68KdotC_Kernel
-// (68020 soft CPU, VHDL) is not ported: this core is 68000 (fx68k) only and
-// cpucfg is always 2'b00. Upstream instantiates it unconditionally, which
-// would synthesize ~10k LUTs of dead logic and pull in the tg68k VHDL
-// sources, so the instance is commented out below. Its output wires are tied
-// to safe inactive constants so the cpucfg muxes above still elaborate:
-//   cpustate_p = 2'b01 ("no memaccess") so cpu_req would stay low,
-//   nwr/nuds/nlds = 1 (active low, deasserted), nresetout = 1 (not in reset).
-wire [15:0] cpu_dout_p  = 16'h0000;
-wire [31:0] cpu_addr_p  = 32'h00000000;
-wire  [1:0] cpustate_p  = 2'b01;
-wire  [3:0] cacr_p      = 4'b0000;
-wire [31:0] vbr_p       = 32'h00000000;
-wire        wr_p        = 1'b1;
-wire        uds_p       = 1'b1;
-wire        lds_p       = 1'b1;
-wire        reset_out_p = 1'b1;
-wire        longword    = 1'b0;
+wire [15:0] cpu_dout_p;
+wire [31:0] cpu_addr_p;
+wire  [1:0] cpustate_p;
+wire  [3:0] cacr_p;
+wire  [3:0] cacr_m = {cacr_p[3:1], cacr_p[0] | ec020 | (cpucfg[1:0] == 2'b10)};
+wire [31:0] vbr_p;
+wire        wr_p;
+wire        uds_p;
+wire        lds_p;
+wire        reset_out_p;
+wire        longword;
+wire        opc_start;
+wire [15:0] opc_out;
+wire        opc_cond;
+wire [15:0] opc_snd;
+wire        opc_dbx;
+wire [13:0] cacr_x;
+wire        mmu_busy;
+wire        s21_en;
+wire        long_cand;
+wire [15:0] cpu_dout_lo_p;
+wire        long_ack;
+wire        skipfetch;
+wire  [2:0] fc_p;
+wire        cacr_wr;
+wire  [5:0] caar;
 
-//TG68KdotC_Kernel
-//#(
-//	.sr_read(2),        // 0=>user,   1=>privileged,    2=>switchable with CPU(0)
-//	.vbr_stackframe(2), // 0=>no,     1=>yes/extended,  2=>switchable with CPU(0)
-//	.extaddr_mode(2),   // 0=>no,     1=>yes,           2=>switchable with CPU(1)
-//	.mul_mode(2),       // 0=>16Bit,  1=>32Bit,         2=>switchable with CPU(1),  3=>no MUL,
-//	.div_mode(2),       // 0=>16Bit,  1=>32Bit,         2=>switchable with CPU(1),  3=>no DIV,
-//	.bitfield(2)        // 0=>no,     1=>yes,           2=>switchable with CPU(1)
-//)
-//cpu_inst_p
-//(
-//  .clk(clk),
-//  .nreset(reset),
-//  .clkena_in(~cpu_req | chipready | ramready | fastchip_ready),
-//  .data_in(cpu_din),
-//  .ipl(cpu_ipl),
-//  .ipl_autovector(1),
-//  .regin_out(),
-//  .addr_out(cpu_addr_p),
-//  .data_write(cpu_dout_p),
-//  .nwr(wr_p),
-//  .nuds(uds_p),
-//  .nlds(lds_p),
-//  .nresetout(reset_out_p),
-//  .longword(longword),
-//
-//  .cpu(cpucfg),
-//  .busstate(cpustate_p),		// 0: fetch code, 1: no memaccess, 2: read data, 3: write data
-//  .cacr_out(cacr_p),
-//  .vbr_out(vbr_p)
-//);
+TG68KdotC_Kernel
+#(
+	.sr_read(2),        // 0=>user,   1=>privileged,    2=>switchable with CPU(0)
+	.vbr_stackframe(2), // 0=>no,     1=>yes/extended,  2=>switchable with CPU(0)
+	.extaddr_mode(2),   // 0=>no,     1=>yes,           2=>switchable with CPU(1)
+	.mul_mode(2),       // 0=>16Bit,  1=>32Bit,         2=>switchable with CPU(1),  3=>no MUL,
+	.div_mode(2),       // 0=>16Bit,  1=>32Bit,         2=>switchable with CPU(1),  3=>no DIV,
+	.bitfield(2)        // 0=>no,     1=>yes,           2=>switchable with CPU(1)
+)
+cpu_inst_p
+(
+  .clk(clk),
+  .nreset(reset),
+  .clkena_in(clkena_p_throttled),
+  .data_in(cpu_din),
+  .ipl(cpu_ipl),
+  .ipl_autovector(1),
+  .regin_out(),
+  .addr_out(cpu_addr_p),
+  .data_write(cpu_dout_p),
+  .nwr(wr_p),
+  .nuds(uds_p),
+  .nlds(lds_p),
+  .nresetout(reset_out_p),
+  .longword(longword),
+  .s21_en(s21_en),
+  .long_cand(long_cand),
+  .long_ack(long_ack),
+  .data_in_hi(ramdout_hi),
+  .data_write_lo(cpu_dout_lo_p),
+  
+  .cpu({cpucfg[1], cpucfg[1] | cpucfg[0]}),
+  .cpu030(cpu030),
+  .ec030(ec030),
+  .opc_start(opc_start),
+  .opc_out(opc_out),
+  .opc_cond(opc_cond),
+  .opc_snd(opc_snd),
+  .opc_dbx(opc_dbx),
+  .opc_cacr(cacr_x),
+  .opc_cacr_wr(cacr_wr),
+  .opc_caar(caar),
+  .fc(fc_p),
+  .mmu_busy(mmu_busy),
+  .skipfetch(skipfetch),
+  .busstate(cpustate_p),		// 0: fetch code, 1: no memaccess, 2: read data, 3: write data
+  .cacr_out(cacr_p),
+  .d_cache_out(),
+  .vbr_out(vbr_p)
+);
 
 wire [15:0] cpu_dout_o;
 wire [23:1] cpu_addr_o;
@@ -299,11 +334,7 @@ fx68k cpu_inst_o
 	.ASn(as_o),
 	.LDSn(lds_o),
 	.UDSn(uds_o),
-	// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: ramsel is tied to 0
-	// (no SDRAM cpu port), so DTACKn always comes from the chip bus, which
-	// minimig_m68k_bridge.v acknowledges for every address - no bus hangs.
-	//.DTACKn(ramsel ? ~ramready : chip_dtack),
-	.DTACKn(chip_dtack),
+	.DTACKn(ramsel ? ~ramready : chip_dtack),
 
 	.FC0(fc_o[0]),
 	.FC1(fc_o[1]),
@@ -323,32 +354,86 @@ fx68k cpu_inst_o
 
 wire cpu_req = (cpustate != 1);
 
-wire cchip = turbochip_d & (!cpustate | dcache_d);
-wire ckick = turbokick_d & (!cpustate | dcache_d);
+wire cchip = turbochip_d & !cpustate;
+wire ckick = turbokick_d & !cpustate;
 
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: turbo chipram/kickstart
-// selects kept unchanged - they self-disable with cpucfg[1]=0 (68000), so
-// cchip/ckick and thus sel_chipram/sel_kickram are constant 0 in this port.
 reg turbochip_d;
 reg turbokick_d;
-reg dcache_d;
+reg ic_ena;
 always @(posedge clk) begin
 	if (~reset | ~reset_out) begin
 		turbochip_d <= 0;
 		turbokick_d <= 0;
-		dcache_d    <= 0;
+		ic_ena <= 0;
 	end
 	else if (~cpu_req) begin	// No mem access, so safe to switch chipram access mode
-		turbochip_d <= cachecfg[0] & cpucfg[1];
+		turbochip_d <= cachecfg[0] & cpucfg[1] & ~ec020;
 		turbokick_d <= cachecfg[1] & cpucfg[1];
-		dcache_d    <= cachecfg[2];
+		ic_ena <= cachecfg[0] & ec020;
 	end
 end
+
+wire cpu030        = (cpucfg[1:0] == 2'b10);
+wire stock_speed   = cpucfg[2] & (cpucfg[1:0] == 2'b11);
+(* keep *) wire clkena_p_thr;
+(* keep *) wire clkena_p_rest;
+wire skip_rd       = skipfetch & (cpustate_p == 2) & ~ramsel_i & ~fastchip_selack;
+
+wire cyc_hold;
+cpu_cycles cycles
+(
+	.clk(clk),
+	.reset(reset),
+	.ntsc(ntsc),
+	.mode({cpu030 & |cpucfg[4:3], stock_speed | (cpu030 & cpucfg[4])}),
+	.opc_start(opc_start),
+	.opc(opc_out),
+	.opc_cond(opc_cond),
+	.opc_snd(opc_snd),
+	.opc_dbx(opc_dbx),
+	.cpu_ena(clkena_p_throttled & ~mmu_busy),
+	.bus_ack(clkena_p_throttled & cpu_req & ~skip_rd),
+	.bus_state(cpustate_p),
+	.bus_addr(cpu_addr_m),
+	.bus_long(longword),
+	.bus_l1(clkena_p_throttled & long_ack),
+	.cacr(cacr_x),
+	.cacr_clr(ec020 ? cacr_wr & cacr_x[3] : cacr_p[3]),
+	.hold(cyc_hold)
+);
+
+// the Action Replay hides at the first instruction fetched from outside it:
+// a fetch the CPU takes (TG68K: busstate 0 acknowledged; the 68000: AS with
+// FC program space)
+reg as_o_d = 1;
+always @(posedge clk) begin
+	as_o_d <= as_o;
+	if (cpucfg[1:0]) ar_fetch <= clkena_p_throttled & (cpustate_p == 0) & ~skip_rd & ~req_gate &
+	                             ~(cpu_addr_m[31:19] == {8'h00, 5'b10101});
+	else             ar_fetch <= as_o_d & ~as_o & (fc_o[1:0] == 2'b10) & ~(cpu_addr_o[23:19] == 5'b10101);
+end
+
+reg inflight;
+always @(posedge clk) begin
+	if (~reset)                   inflight <= 0;
+	else if (clkena_p_throttled)  inflight <= cpu_req & longword & ~long_ack;
+	else if (cpu_req & ~cyc_hold) inflight <= 1;
+end
+
+wire req_gate = cyc_hold & ~inflight;
+assign clkena_p_thr  = cpu_req ? ~req_gate : ~cyc_hold;
+assign clkena_p_rest = (~cpu_req | chipready | fastchip_ready) & clkena_p_thr;
+wire clkena_p_throttled = clkena_p_rest | (ramready & clkena_p_thr);
+
+assign s21_en    = cpu030;
+assign ramlong1  = long_cand & s21_en & sel_zram & ~sel_rtg & ~sel_dd & ~req_gate;
+assign ramdin_lo = cpu_dout_lo_p;
+assign long_ack  = ramlong1 & ramready_l;
 
 reg       chipreq;
 reg [2:0] cpu_ipl;
 always @(posedge clk) begin
-	chipreq <= cpu_req & ~ramsel & ~fastchip_selack;
+	chipreq <= cpu_req & ~ramsel_i & ~fastchip_selack & ~req_gate & ~skip_rd & ~ic_nq;
 	cpu_ipl <= ipl_i;
 end
 
@@ -358,23 +443,82 @@ always @(posedge clk) begin
 	ph2n <= ph2;
 end
 
+wire c32 = chip32_en & longword & ~uds_in & ~lds_in & ~|cpu_addr_m[1:0] & ~|cpu_addr_m[31:21] &
+           ~sel_nmi_vector & ~ramsel_i & ~fastchip_selack & ~cdtv_selack;
+
 reg        chipready;
 reg [15:0] chipdout_i;
 reg  [2:0] ipl_i;
 reg        c_as,c_rw,c_uds,c_lds;
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: chip-bus FSM kept as in
-// upstream. Its outputs (c_as/c_rw/c_uds/c_lds, chipready, chipdout_i,
-// ipl_i) feed only the TG68K side: the cpucfg != 0 branch of the mux above
-// and the commented-out TG68K instance. The fx68k path drives the chip bus
-// directly, so, with cpucfg tied to 2'b00 in the parent, Vivado removes this
-// FSM. It is the only Minimig logic clocked on the falling edge of clk, and
-// it would need its own timing review if the 68020 path came back.
-// The block is named because plain Verilog allows local reg declarations
-// only inside a named block.
-always @(negedge clk, negedge reset) begin : chipbus_fsm
+reg        c_long;
+reg        w32;
+reg [23:2] w32_adr;
+reg [15:0] w32_hi;
+reg        w32_fl;
+reg        r32;
+reg [23:2] r32_adr;
+reg [15:0] r32_lo;
+reg [15:0] chip_dout2_p;
+always @(posedge clk) chip_dout2_p <= chip_dout2;
+
+wire        ifch = ic_ena & ~|cpustate_p & ~|cpu_addr_m[23:21];
+reg  [16:0] ic_tag[64];
+reg  [31:0] ic_dat[64];
+reg  [63:0] ic_val;
+reg  [16:0] ic_tq;
+reg  [31:0] ic_dq;
+reg         ic_vq, ic_qv;
+reg  [23:2] ic_qa;
+reg         ic_we, ic_clr, ic_clre, ic_nq;
+reg   [5:0] ic_wa;
+reg  [16:0] ic_wt;
+reg  [31:0] ic_wd;
+reg         ih_v;
+reg  [23:2] ih_a;
+reg  [31:0] ih_d;
+reg         if_go, if_lo, if_dn, if_l, if_a1, if_s;
+reg  [23:2] if_a;
+reg  [15:0] if_hi, if_lw;
+reg         nf_v, nf_s;
+reg  [23:2] nf_a;
+
+wire        ih_hit  = ih_v & (ih_a == cpu_addr_m[23:2]);
+wire        ic_rdy  = ic_qv & (ic_qa == cpu_addr_m[23:2]);
+wire        ic_hit  = ic_rdy & cacr_x[0] & ic_vq & (ic_tq == {fc_p[2], cpu_addr_m[23:8]});
+wire [31:0] ic_q    = ih_hit ? ih_d : ic_dq;
+wire        ic_take = ifch & ~req_gate & ~if_go & ~cacr_wr & ~nf_v & (ih_hit | ic_hit);
+wire        if_ok   = ~cacr_wr & ~nf_v & (~cacr_x[0] | ic_rdy);
+wire [15:0] if_lw2  = if_l ? chip_dout2_p : if_lw;
+
+always @(posedge clk) begin
+	if (ic_we) begin
+		ic_tag[ic_wa] <= ic_wt;
+		ic_dat[ic_wa] <= ic_wd;
+	end
+	ic_tq <= ic_tag[cpu_addr_m[7:2]];
+	ic_dq <= ic_dat[cpu_addr_m[7:2]];
+end
+
+always @(posedge clk) begin
+	ic_vq <= ic_val[cpu_addr_m[7:2]];
+	ic_qa <= cpu_addr_m[23:2];
+	ic_qv <= ~clkena_p_throttled & ~ic_we & ~ic_clr & ~ic_clre;
+	nf_v  <= ec020 & clkena_p_throttled & ~|cpustate_p & |cpu_addr_m[23:21];
+	nf_a  <= cpu_addr_m[23:2];
+	nf_s  <= fc_p[2];
+	if (~reset) ic_val <= 0;
+	else begin
+		if (ic_we) ic_val[ic_wa] <= 1'b1;
+		if (ic_clre) ic_val[caar] <= 1'b0;
+		if (ic_clr) ic_val <= 0;
+	end
+end
+
+always @(negedge clk, negedge reset) begin : a
 	reg [1:0] stage;
 	reg waitm;
 	reg ready;
+	reg now;
 
 	if(~reset) begin
 		stage <= 0;
@@ -382,7 +526,19 @@ always @(negedge clk, negedge reset) begin : chipbus_fsm
 		c_rw <= 1;
 		c_uds <= 1;
 		c_lds <= 1;
+		c_long <= 0;
 		ready <= 0;
+		w32 <= 0;
+		w32_fl <= 0;
+		r32 <= 0;
+		ih_v <= 0;
+		if_go <= 0;
+		if_lo <= 0;
+		if_dn <= 0;
+		ic_we <= 0;
+		ic_clr <= 0;
+		ic_clre <= 0;
+		ic_nq <= 0;
 	end
 	else begin
 		if (ph2n) begin
@@ -390,16 +546,80 @@ always @(negedge clk, negedge reset) begin : chipbus_fsm
 			if(~stage[0]) ipl_i <= chip_ipl;
 		end
 
-		chipready <= 0;
+		ic_we <= 0;
+		ic_clr <= 0;
+		ic_clre <= 0;
+		ic_nq <= 0;
+		if (cacr_wr) begin
+			ih_v <= 0;
+			ic_clr <= cacr_x[3];
+			ic_clre <= cacr_x[2];
+		end
+		if (nf_v) begin
+			ih_v <= 0;
+			ic_we <= cacr_x[0] & ~cacr_x[1];
+			ic_wa <= nf_a[7:2];
+			ic_wt <= {nf_s, nf_a[23:8]};
+		end
+
+		now = 0;
+		if (~|stage & cpu_req & ~req_gate) begin
+			if (skip_rd) now = 1;
+			else if (r32 & wr & (cpu_addr_m[23:2] == r32_adr) & cpu_addr_m[1]) begin
+				chipdout_i <= r32_lo;
+				r32 <= 0;
+				now = 1;
+			end
+			else if (c32 & ~wr & ~w32) begin
+				w32_adr <= cpu_addr_m[23:2];
+				w32_hi  <= cpu_dout_p;
+				w32 <= 1;
+				now = 1;
+			end
+		end
+		if ((stage == 0 || stage == 3) && ic_take) begin
+			chipdout_i <= cpu_addr_m[1] ? ic_q[15:0] : ic_q[31:16];
+			ih_v <= 1;
+			ih_a <= cpu_addr_m[23:2];
+			ih_d <= ic_q;
+			ic_nq <= 1;
+			now = 1;
+		end
+
+		chipready <= now;
 		if (ph1n) begin
-			chipready <= ready;
+			chipready <= now | ready;
 			ready <= 0;
 			case (stage)
-				0: if (chipreq) begin
+				0: if (chipreq & ~now & (~ifch | if_ok)) begin
 						c_as <= 0;
-						c_rw <= wr;
-						c_uds <= uds_in;
-						c_lds <= lds_in;
+						if (w32 & (wr | (cpu_addr_m[23:2] != w32_adr) | ~cpu_addr_m[1] | uds_in | lds_in)) begin
+							c_rw <= 0;
+							c_uds <= 0;
+							c_lds <= 0;
+							c_long <= 0;
+							w32_fl <= 1;
+						end
+						else if (ifch) begin
+							c_rw <= 1;
+							c_uds <= 0;
+							c_lds <= 0;
+							c_long <= chip32_en & ~if_go;
+							if (~if_go) begin
+								if_go <= 1;
+								if_l  <= chip32_en;
+								if_a  <= cpu_addr_m[23:2];
+								if_a1 <= cpu_addr_m[1];
+								if_s  <= fc_p[2];
+							end
+						end
+						else begin
+							c_rw <= wr;
+							c_uds <= uds_in;
+							c_lds <= lds_in;
+							c_long <= w32 | (c32 & wr);
+						end
+						r32 <= 0;
 						stage <= 1;
 					end
 				1: stage <= 2;
@@ -410,11 +630,50 @@ always @(negedge clk, negedge reset) begin : chipbus_fsm
 							c_rw <= 1;
 							c_uds <= 1;
 							c_lds <= 1;
-							ready <= 1;
+							c_long <= 0;
+							w32 <= 0;
+							if (c_long & c_rw & ~if_go) begin
+								r32     <= 1;
+								r32_adr <= cpu_addr_m[23:2];
+							end
+							ready <= ~w32_fl;
+							if (if_go) begin
+								if (~if_lo) if_hi <= chip_dout;
+								else begin
+									if_lw <= chip_dout;
+									if (~if_a1) chipdout_i <= if_hi;
+								end
+								if_dn <= if_l | if_lo;
+								if (~if_l & ~if_lo) begin
+									if_lo <= 1;
+									ready <= 0;
+								end
+								if (if_l & if_a1) ready <= 0;
+							end
+							w32_fl <= 0;
 							stage <= 3;
 						end
 					end
-				3: stage <= 0;
+				3: begin
+						r32_lo <= chip_dout2_p;
+						if (if_dn) begin
+							ih_v <= 1;
+							ih_a <= if_a;
+							ih_d <= {if_hi, if_lw2};
+							ic_we <= cacr_x[0] & ~cacr_x[1];
+							ic_wa <= if_a[7:2];
+							ic_wt <= {if_s, if_a[23:8]};
+							ic_wd <= {if_hi, if_lw2};
+							if (if_l & if_a1) begin
+								chipdout_i <= chip_dout2_p;
+								chipready <= 1;
+							end
+							if_go <= 0;
+							if_lo <= 0;
+							if_dn <= 0;
+						end
+						stage <= 0;
+					end
 			endcase
 		end
 	end
@@ -423,27 +682,44 @@ end
 ///////////////////// AUTOCONFIG ////////////////////////////
 
 reg       ac_toccata;
+reg       ac_a2065;
+reg       ac_cdtv;
+reg       ac_rtg;
 reg [2:0] ac_memcard;
 reg [3:0] autocfg_data;
+
 
 always @(*) begin
 	autocfg_data = 4'b1111;
 
-	// Zorro II RAM (Up to 8 meg at 0x200000). It has a fixed base, so it must be first in the chain.
-	if (~ac_memcard[2] && ac_memcard[1:0]) begin
+	if (ac_cdtv) begin
 		case (chip_addr[6:1])
-			6'b000000: autocfg_data = 4'b1110;	// Zorro-II card, add mem, no ROM
+			6'h00: autocfg_data = 4'b1100;
+			6'h01: autocfg_data = 4'b0001;
+			6'h03: autocfg_data = 4'b1100;
+			6'h04: autocfg_data = 4'b1011;
+			6'h09: autocfg_data = 4'b1101;
+			6'h0B: autocfg_data = 4'b1101;
+			default: autocfg_data = 4'b1111;
+		endcase
+	end
+	// Zorro II RAM (Up to 8 meg at 0x200000). It has a fixed base, so it must be first in the chain.
+	else if (~ac_memcard[2] && ac_memcard[1:0]) begin
+		case (chip_addr[6:1])
+			6'b000000: autocfg_data = 4'b1110;
 			6'b000001:
 				case (ac_memcard[1:0])
 							1: autocfg_data = 4'b0110; // 2MB
 							2: autocfg_data = 4'b0111; // 4MB
 					default: autocfg_data = 4'b0000; // 8MB
 				endcase
-			6'b001000: autocfg_data = 4'b1110;	// Manufacturer ID: 0x139c
-			6'b001001: autocfg_data = 4'b1100;
-			6'b001010: autocfg_data = 4'b0110;
-			6'b001011: autocfg_data = 4'b0011;
-			6'b010011: autocfg_data = 4'b1110; //serial=1
+			6'b000010: autocfg_data = 4'b1010;
+			6'b000011: autocfg_data = 4'b1110;
+			6'b001000: autocfg_data = 4'b1111;
+			6'b001001: autocfg_data = 4'b1000;
+			6'b001010: autocfg_data = 4'b0010;
+			6'b001011: autocfg_data = 4'b0100;
+			6'b010011: autocfg_data = 4'b1110;
 			  default:;
 		endcase
 	end
@@ -461,7 +737,40 @@ always @(*) begin
 			6'hb: autocfg_data = 4'b1011;
 			default: ;
 		endcase
-	end 
+	end
+	// A2065 Ethernet (Commodore, mfr=0x0202, product=0x70)
+	else if(ac_a2065) begin
+		case (chip_addr[6:1])
+			6'h0: autocfg_data = 4'b1100; // Zorro-II card, no link, no ROM
+			6'h1: autocfg_data = 4'b0001; // size 64KB
+			// Inverted from here on
+			6'h2: autocfg_data = 4'b1000; // er_Product high nibble
+			6'h3: autocfg_data = 4'b1111; // er_Product low nibble -> 0x70
+			6'h4: autocfg_data = 4'b1111; // er_Flags high
+			6'h5: autocfg_data = 4'b1111; // er_Flags low
+			6'h8: autocfg_data = 4'b1111; // er_Manufacturer high high
+			6'h9: autocfg_data = 4'b1101; // er_Manufacturer high low
+			6'ha: autocfg_data = 4'b1111; // er_Manufacturer low high
+			6'hb: autocfg_data = 4'b1101; // er_Manufacturer low low -> 0x0202
+			// er_SerialNumber bytes 2..5 — the A2065 station address low
+			// bytes, which AmigaOS reads as the card's MAC. Left at zero
+			// (nibbles are inverted, so 4'b1111 reads as 0): the host side
+			// rewrites the source address on the wire, so the card does not
+			// need a unique serial here. Driving these from a register would
+			// mean a real MAC arriving before autoconfig has run.
+			6'hc:  autocfg_data = 4'b1111;
+			6'hd:  autocfg_data = 4'b1111;
+			6'he:  autocfg_data = 4'b1111;
+			6'hf:  autocfg_data = 4'b1111;
+			6'h10: autocfg_data = 4'b1111;
+			6'h11: autocfg_data = 4'b1111;
+			6'h12: autocfg_data = 4'b1111;
+			6'h13: autocfg_data = 4'b1111;
+			6'h14: autocfg_data = 4'b1111; // er_InitDiagVec
+			6'h15: autocfg_data = 4'b1111; // er_InitDiagVec
+			default: ;
+		endcase
+	end
 	// Zorro III RAM 128MB/256MB/384MB
 	else if(ac_memcard[2]) begin
 		case (chip_addr[6:1])
@@ -478,33 +787,35 @@ always @(*) begin
 			  default:;
 		endcase
 	end
+	else if(ac_rtg) begin
+		case (chip_addr[6:1])
+			6'h0: autocfg_data = 4'b1000;
+			6'h1: autocfg_data = 4'b0000;
+			6'h2: autocfg_data = 4'b1100;
+			6'h4: autocfg_data = 4'b0000;
+			6'h8: autocfg_data = 4'b1110;
+			6'h9: autocfg_data = 4'b1100;
+			6'ha: autocfg_data = 4'b0110;
+			6'hb: autocfg_data = 4'b0011;
+			default: ;
+		endcase
+	end
 end
 
-wire sel_autoconfig = (chip_addr[23:16] == 8'b11101000) && (ac_memcard || ac_toccata); //$E80000 - $E8FFFF
+wire sel_autoconfig = (chip_addr[23:16] == 8'b11101000) && (ac_memcard || ac_toccata || ac_a2065 || ac_cdtv || ac_rtg);
 
-reg       z2ram_ena;
-reg [4:0] z3ram_base0;
-reg [3:0] z3ram_base1;
-reg       z3ram_ena0;
-reg       z3ram_ena1;
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026:
-//  * Named block: plain Verilog allows local reg declarations only inside a
-//    named block.
-//  * ac_toccata reset to 0: the Toccata sound card (fpga-toccata) is not
-//    ported, so we must not advertise a phantom Zorro-II board to the
-//    Kickstart expansion library.
-//  * With fastramcfg tied to 3'b000 by the parent, ac_memcard resets to 0 -
-//    the whole Zorro autoconfig block is then constant and synthesizes away,
-//    which is why it is kept in source (cheap and self-disabling).
-always @(posedge clk) begin : autoconfig_blk
+always @(posedge clk) begin
 	reg old_uds;
 	old_uds <= chip_uds;
 
 	if (~reset | ~reset_out) begin
-		ac_memcard  <= cpucfg[1] ? fastramcfg : fastramcfg[2] ? 3'd3 : {1'b0, fastramcfg[1:0]};
-		//ac_toccata  <= 1; // MiSTer2MEGA65 (AExp): Toccata not ported, see above
-		ac_toccata  <= 0;
-		toccata_base <= 8'h00; // MiSTer2MEGA65 (AExp): defined value; the autoconfig write below never fires
+		ac_memcard  <= (cpucfg[1] & ~ec020) ? fastramcfg : fastramcfg[2] ? 3'd3 : {1'b0, fastramcfg[1:0]};
+		ac_toccata  <= cdtv_mode ? 1'b0 : 1'b1;
+		ac_a2065    <= 1;
+		ac_cdtv     <= cdtv_mode;
+		ac_rtg      <= z3cpu;
+		rtg_ena     <= 0;
+		cdtv_base   <= 8'hE9;
 		z2ram_ena   <= 0;
 		z3ram_ena0  <= 0;
 		z3ram_ena1  <= 0;
@@ -512,7 +823,16 @@ always @(posedge clk) begin : autoconfig_blk
 		z3ram_base1 <= 1;
 	end
 	else if (sel_autoconfig && ~chip_rw && ~chip_uds && old_uds) begin
-		if(~ac_memcard[2] && ac_memcard[1:0]) begin
+		if(ac_cdtv) begin
+			if (chip_addr[6:1] == 6'b100100) begin
+				cdtv_base <= cpu_dout[15:8];
+				ac_cdtv   <= 0;
+			end
+			else if (chip_addr[6:1] == 6'b100110) begin
+				ac_cdtv   <= 0;
+			end
+		end
+		else if(~ac_memcard[2] && ac_memcard[1:0]) begin
 			if (chip_addr[6:1] == 6'b100100) begin // Register 0x48 - config, ZII RAM
 				z2ram_ena <= 1;
 				ac_memcard <= 0;
@@ -522,7 +842,13 @@ always @(posedge clk) begin : autoconfig_blk
 			if (chip_addr[6:1] == 6'b100100) begin // Register 0x48 - config, Toccata card in ZII io space ($E90000)
 				toccata_base <= cpu_dout[7:0];
 				ac_toccata<=0;
-			end		
+			end
+		end
+		else if(ac_a2065) begin
+			if (chip_addr[6:1] == 6'b100100) begin // Register 0x48 - config, A2065 Ethernet
+				a2065_base <= cpu_dout[7:0];
+				ac_a2065<=0;
+			end
 		end
 		else if(ac_memcard[2]) begin
 			if(chip_addr[6:1] == 6'b100010) begin // Register 0x44, assign base address to ZIII RAM.
@@ -538,13 +864,17 @@ always @(posedge clk) begin : autoconfig_blk
 				end
 			end
 		end
+		else if(ac_rtg) begin
+			if (chip_addr[6:1] == 6'b100010) begin
+				rtg_base <= cpu_dout[15:8];
+				rtg_ena  <= 1;
+				ac_rtg   <= 0;
+			end
+		end
 	end
 end
 
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: Toccata is not ported.
-// Since ac_toccata resets to 0 here, the original expression would report
-// the card as enabled, so the output is tied to 0 instead.
-//assign toccata_ena = ~ac_toccata;
-assign toccata_ena = 1'b0;
+assign toccata_ena = ~ac_toccata & ~cdtv_mode;
+assign a2065_ena   = ~ac_a2065;
 
 endmodule

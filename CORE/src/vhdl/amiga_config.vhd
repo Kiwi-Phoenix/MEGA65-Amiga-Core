@@ -69,7 +69,7 @@
 --        sel_slow[0] ($C00000-$C7FFFF = 512KB); bit3 would add $C80000-$CFFFFF etc. SS[0] is
 --        driven by slow_ram_i (OSM item "Slow RAM (A501)"): '1' -> SS=01 (the classic A501
 --        trapdoor expansion is present), '0' -> SS=00 (chip-RAM-only A500). With SS=00 gary
---        never selects the slow bank, so the slow BRAM lanes in mega65.vhd are simply never
+--        never selects the slow bank, so the Slow HyperRAM region is simply never
 --        addressed, and $C00000-$D7FFFF falls through to sel_reg = the custom chip register
 --        mirror (gary.v) - exactly like a real A500 without the trapdoor RAM. Some programs
 --        (e.g. Rogue) require this configuration (GitHub #20). The RTC at $DC0000 (sel_rtc)
@@ -77,6 +77,8 @@
 --        MiSTer) decodes it independent of the memory config.
 --   FF = fast RAM size, memory_config[5:4]: 00 = none.
 --   H  = HRTmon enable, memory_config[6]: 0.
+--   Kickstart capacity is not encoded here: the RAM wrapper has a 512KB ROM store
+--   and mirrors 256KB images independently of the Chip/Slow RAM configuration.
 --   => payload 0x0004 (0x0000 with slow RAM disabled; bit 2 is overridden at send time from
 --   the slow_ram_i sample). Sending this command is mandatory: the power-on default
 --   t_memory_config is 8'b0_0_00_01_01 (its declaration in userio.v), which means 1MB chip +

@@ -39,13 +39,15 @@ from the MiSTer [Minimig-AGA](https://github.com/MiSTer-devel/Minimig-AGA_MiSTer
 core, of which AExp uses only the A500 subset: no ECS, no AGA, no 68020, no
 Fast RAM, no IDE.
 
-The machine has three memories, and all three live in the FPGA's block RAM:
+The current port uses HyperRAM for machine RAM, with a shared write-through
+cache. Kickstart remains in an XPM memory on the FPGA. The previous all-BRAM
+machine-RAM implementation has been removed from the active RAM wrapper.
 
 | Memory | Size | CPU address | Notes |
 |---|---|---|---|
-| Chip RAM | 512 KB | `$000000-$07FFFF` | shared by CPU and the custom chips |
-| Slow RAM | 512 KB | `$C00000-$C7FFFF` | the A501 trapdoor expansion; can be switched off in the menu |
-| Kickstart ROM | 256 KB | `$F80000-$FFFFFF` | loaded from the SD card at startup |
+| Chip RAM | 512 KB | `$000000-$07FFFF` | HyperRAM, shared by CPU and the custom chips |
+| Slow RAM | 512 KB | `$C00000-$C7FFFF` | HyperRAM, the A501 trapdoor expansion; can be switched off in the menu |
+| Kickstart ROM | 512 KB store | `$F80000-$FFFFFF` | FPGA XPM memory, loaded from the SD card at startup; 256 KB images mirror |
 
 Nothing uses SDRAM. The R3 board has none, and the SDRAM of R4 and later is
 left unused so that all boards run the same design.
@@ -54,8 +56,11 @@ The Kickstart ROM is not part of the core. The QNICE firmware loads it from
 `/amiga/kick.rom` on the SD card while the core is held in reset. It is a
 mandatory file (`C_CRTROMTYPE_MANDATORY` in `CORE/vhdl/globals.vhd`): if it is
 missing, the firmware shows a fatal error naming the file and the core never
-starts. The file is a raw 256 KB dump, big-endian, exactly as read from the ROM
-chip.
+starts. The file is a raw 256 KB or 512 KB dump, big-endian, exactly as read
+from the ROM chip. Kickstart 1.3 is normally 256 KB. The store uses both halves
+when QNICE loads bytes above offset `$3FFFF`; reloading a 256 KB image restores
+the `$F8`/`$FC` mirror. ROM capacity is not a setting in `amiga_config`:
+its `0xF5` payload `0x04` specifies 512 KB Chip + 512 KB Slow RAM, not ROM size.
 
 Floppy disks come in two flavours. Up to three Amiga drive units (`df0:`,
 `df1:`, `df2:`) can each be a simulated drive that mounts an `.adf` disk image
@@ -87,10 +92,10 @@ M2M/vhdl/top_mega65-r<n>.vhd           board top, one per MEGA65 revision
  |
  +-- MEGA65_Core = CORE/vhdl/mega65.vhd
       |  clk.vhd                       28.375 MHz core clock + flicker-free twin
-      |  Chip, Slow and Kickstart BRAMs
       |  QNICE device decode (0x0100 .. 0x0106)
       |  3 x adf_mount_wrapper         one ADF mount device per drive
       |  avm_fifo + avm_arbit_general HyperRAM access for the floppy
+      |  avm_arbit                    floppy tree + machine-RAM CDC master
       |  physical_fdd_top + _diag      Hardware Floppy front end (50 MHz)
       |  amiga_cold_boot               Amiga-only cold boot on topology change
       |  OSM decoding, drive LED, flicker-free servo
@@ -102,7 +107,10 @@ M2M/vhdl/top_mega65-r<n>.vhd           board top, one per MEGA65 revision
            |  audio_filters            A500/LED filters, stereo mix
            |  video clock enables, sync polarity, master volume
            |
-           +-- amiga_clk.v             clock enables of the Amiga bus
+           +-- Amiga_M65               CPU, chipset and memory wrapper
+           |    +-- amiga_ram_xpm       shared machine-RAM cache + 512 KB ROM
+           |    +-- ramctrl_hyperram    ordered requests + avm_fifo CDC
+           +-- Amiga_Clk.vhd            clock enables and RAM data-phase hold
            +-- cpu_wrapper.v -> fx68k  the 68000
            +-- minimig_m65.v -> minimig.v
                                        Agnus, Denise, Paula, the two CIAs,
@@ -121,11 +129,29 @@ the machine, from the CPU and from the custom chips' DMA alike, goes through
 one SRAM-style port of Minimig (`ram_addr[22:1]` plus byte enables). Minimig's
 `minimig_sram_bridge.v` maps the CPU address space onto banks of that port:
 Chip RAM is at `ram_addr[22:19] = "0000"`, Slow RAM at `"1000"` and the
-Kickstart at `"1111"` (bit 18 is ignored, which gives the `$F8`/`$FC` mirror).
-`mega65.vhd` decodes these banks onto the BRAMs. Every memory is split into an
-upper and a lower 8-bit lane, so that the byte at an even address is data bits
-15..8, which is why a raw ROM dump streamed byte by byte lands correctly
-without byte swapping.
+Kickstart at `"1111"`. These are banked addresses, not CPU byte addresses.
+The bankmapper remains independent of the memory backend.
+`CORE/src/RTL/vhdl/amiga_ram_xpm.vhd` translates Chip and Slow RAM into one
+19-bit word-address aperture: bit 18 selects Slow RAM and bits 17..0 select a
+word within either 512 KB bank. The shared cache tags include the bank bit,
+so equal offsets in Chip and Slow RAM do not alias. Avalon addresses count
+16-bit words; the controller adds the base without shifting it again.
+Even-address bytes use data bits 15..8 and byte enable 1; odd-address bytes
+use bits 7..0 and byte enable 0.
+
+Read pulses are latched in `ramctrl_hyperram` and held until the CDC command
+FIFO accepts them. A burst is drained completely before another read starts.
+Held SRAM-style writes are deduplicated and wait for FIFO capacity; reads
+follow earlier writes in FIFO order. `Amiga_Clk` retains the existing
+data-phase hold for CPU and DMA accesses. This makes RAM functional with
+variable latency, but does not establish cycle-exact real-time video timing:
+cache misses can stretch chipset time, so hardware video/audio testing is
+still required.
+
+Amiga-local reset invalidates the cache without resetting HyperRAM or its
+CDC queues. The two cold-boot SysBase scrub requests (words 2 and 3) are
+retained until accepted, even if an earlier read is still draining.
+The global M2M reset resets the CDC state.
 
 **The host channel.** On MiSTer, an ARM processor (the HPS) talks to Minimig
 over a small SPI-like bus. Two of its "chip selects" matter here: `IO_UIO`
@@ -179,7 +205,7 @@ All files in this folder are AExp's own.
 
 | File | Purpose |
 |---|---|
-| `mega65.vhd` | The `MEGA65_Core` entity the framework instantiates. Amiga memories (BRAM), QNICE device decode, the three ADF mount devices with their HyperRAM chain, the Hardware Floppy front end and its pins, all OSM decoding (`C_MENU_*` constants), drive LED, the flicker-free servo. |
+| `mega65.vhd` | The `MEGA65_Core` entity the framework instantiates. QNICE routing, the three ADF mount devices, the floppy and machine-RAM HyperRAM arbiter tree, the Hardware Floppy front end and its pins, all OSM decoding (`C_MENU_*` constants), drive LED, the flicker-free servo. |
 | `main.vhd` | Wraps Minimig and fx68k in the core clock domain. Takes the role of MiSTer's `Minimig.sv`: CPU phase enables, video clock enable and sync polarity, reset mapping, the host bus multiplexer, the floppy engine and its read cache, keyboard, audio. |
 | `amiga_config.vhd` | Replays MiSTer's configuration commands (`0xF1`..`0xF9`) over the `IO_UIO` channel after every reset, then releases the 68000. |
 | `amiga_cold_boot.vhd` | Turns a change of the memory or drive topology into a cold boot of the simulated Amiga only: holds Minimig in reset and clears the ExecBase pointer at `$000004` so that Kickstart re-probes the machine. |
@@ -258,7 +284,7 @@ describes both.
 |---|---|---|
 | `main_clk` | 28.375 MHz, or 28.4375 MHz while the flicker-free servo selects the twin | All of Minimig and fx68k, `main.vhd`, `adf_track_engine`, keyboard, audio filters; also the video clock handed to the framework. |
 | `qnice_clk` | 50 MHz | QNICE CPU and Shell. QNICE device accesses are done on the falling edge. The ADF mount devices (CSR, size check, write-back registers) and the whole Hardware Floppy front end run here. |
-| `hr_clk` | 100 MHz | HyperRAM controller, the framework's HyperRAM arbiter, the memory side of ascal, the floppy's four-way arbiter. |
+| `hr_clk` | 100 MHz | HyperRAM controller, the framework's HyperRAM arbiter, the memory side of ascal, the floppy's four-way arbiter and its outer machine-RAM arbiter. |
 | video output clocks | per video mode | HDMI and analog output pipelines of the framework. |
 | audio clock | 12.288 MHz | framework audio output. |
 
@@ -317,11 +343,14 @@ The HyperRAM is 8 MB, addressed in 8 KB windows:
 
 | Windows | Bytes | Owner |
 |---|---|---|
-| `0x000-0x1FF` | 0-4 MB | Framework (`C_HMAP_M2M`). The ascal frame buffer uses the first 2 MB. |
-| `0x200-0x27F` | 4-5 MB | `df0:` slot: image pool, one guard window, spare |
-| `0x280-0x2FF` | 5-6 MB | `df1:` slot |
-| `0x300-0x37F` | 6-7 MB | `df2:` slot |
-| `0x380-0x3FE` | 7-8 MB | unused |
+| `0x000-0x0FF` | 0-2 MB | Framework (`C_HMAP_M2M`), ascal frame buffer |
+| `0x100-0x17F` | 2-3 MB | `df0:` slot: image pool, one guard window, spare |
+| `0x180-0x1FF` | 3-4 MB | `df1:` slot |
+| `0x200-0x27F` | 4-5 MB | `df2:` slot |
+| `0x280-0x2FF` | 5-6 MB | unused |
+| `0x300-0x33F` | 6-6.5 MB | 512 KB Chip RAM, Avalon words `$300000-$33FFFF` |
+| `0x340-0x37F` | 6.5-7 MB | 512 KB Slow RAM, Avalon words `$340000-$37FFFF` |
+| `0x380-0x3FE` | 7-8 MB | unused, including machine-RAM overreach guard space |
 | `0x3FF` | last 8 KB | top guard, so that a burst past the last region cannot wrap to 0 |
 
 Each image pool holds the largest accepted ADF (166 tracks) and is followed by
@@ -331,6 +360,34 @@ address a client asked for. `mega65.vhd` checks the ordering of the regions at
 elaboration time. Keep ascal's triple buffering off (`qnice_ascal_triplebuf_o`
 is tied to `'0'`): it would grow the frame buffer to 6 MB and overwrite the
 disk images, and it would also break the flicker-free mode.
+
+The existing `avm_arbit_general` supports only three or four inputs. It still
+arbitrates the four floppy masters. An outer `avm_arbit` combines that output
+with the machine-RAM controller, preserving transaction ownership until each
+read burst returns. No framework modification is needed.
+
+### HyperRAM memory regression
+
+From the repository root on Windows, run:
+
+```powershell
+.\CORE\src\tests\run_hyperram_tests.ps1
+```
+
+Use `-VivadoBin` for a different Vivado installation and `-BuildDirectory`
+to choose where simulator outputs go (the default is a unique temporary
+directory). The test uses the real XPM ROM, asynchronous AXI FIFOs, RAM
+controller, cache and outer arbiter, in both cached and bypass modes. It
+checks bank boundaries and isolation, byte writes, held requests, continuous
+DMA reads, delayed/gapped responses, competing floppy traffic, saturated
+command FIFO writes, local reset with an outstanding read, queued SysBase
+clearing, and 256/512 KB ROM mapping. Both runs must reach
+`PASS: HyperRAM mapping`.
+
+The synthesizable filenames and project source lists are unchanged. After
+simulation, rebuild the active Vivado project and inspect utilization and
+routed timing again; a previous all-BRAM or disconnected-HyperRAM report
+does not validate this design.
 
 ## 6. The QNICE firmware
 
@@ -379,9 +436,12 @@ close timing, or fails in a way that is hard to trace back.
 
 ### 7.1 Block RAM is full
 
-The core uses 364 or 365 of the 365 block RAM tiles of the XC7A200T, depending
-on the build. The Amiga memories alone take 320 tiles (Chip RAM 128, Slow RAM
-128, Kickstart 64), and that is an exact mapping with nothing left to save.
+The former all-BRAM design used 364 or 365 of the 365 block RAM tiles of the
+XC7A200T. Its Amiga memories alone took 320 tiles (Chip RAM 128, Slow RAM 128,
+Kickstart 64). Those counts are historical, not a budget for the current
+HyperRAM port: the current shared cache stores 256 KB and the ROM store is
+512 KB. Obtain a new synthesis/implementation utilization report before
+allocating more FPGA memory.
 Any new buffer must go into HyperRAM or into distributed RAM, which is why the
 disk images live in HyperRAM and why the floppy engine's sector buffers are
 LUTRAM. The design asks for more block RAM than the chip has: Vivado routinely
@@ -394,10 +454,10 @@ tiles. Re-enabling IDE would need 8 more tiles and does not fit.
 ### 7.2 No QNICE ports on spread-out block RAM
 
 QNICE accesses device memory on the falling edge of its 50 MHz clock, which
-leaves half a period, 10 ns, for the address to reach the RAM. Chip RAM and
-Slow RAM are 256 tiles spread across the die, and the address bus cannot reach
+leaves half a period, 10 ns, for the address to reach the RAM. The former Chip
+and Slow BRAMs occupied 256 tiles spread across the die, and the address bus could not reach
 them in time; an earlier version that tried missed timing by 0.76 ns. Only the
-Kickstart ROM (64 tiles) has a QNICE port. The device ids `0x0101` and
+Kickstart store has a QNICE port; Chip and Slow RAM now use HyperRAM. The device ids `0x0101` and
 `0x0102` stay reserved so that they are not reused by accident.
 
 ### 7.3 The timing margin is thin

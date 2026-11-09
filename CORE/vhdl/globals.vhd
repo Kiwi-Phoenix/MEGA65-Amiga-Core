@@ -123,17 +123,21 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 -- so it cannot grow into the disk images - unless triple buffering is switched on, which
 -- would make it 6 MB and swallow all three pools. mega65.vhd ties qnice_ascal_triplebuf_o
 -- to '0'; keep it that way. mega65.vhd asserts the size relation at elaboration time.
-constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- M2M framework, 512 windows = 4 MB, ends x"01FF"
-                                                                              -- (ascal really needs only 256 windows = 2 MB)
-constant C_HMAP_ADF_DF0       : std_logic_vector(15 downto 0) := x"0200";     -- df0: ADF image pool, 115 windows, ends x"0272"
-constant C_HMAP_ADF_DF0_GUARD : std_logic_vector(15 downto 0) := x"0273";     -- 8 kB guard behind the df0 pool
-constant C_HMAP_ADF_DF1       : std_logic_vector(15 downto 0) := x"0280";     -- df1: ADF image pool, 115 windows, ends x"02F2"
-constant C_HMAP_ADF_DF1_GUARD : std_logic_vector(15 downto 0) := x"02F3";     -- 8 kB guard behind the df1 pool
-constant C_HMAP_ADF_DF2       : std_logic_vector(15 downto 0) := x"0300";     -- df2: ADF image pool, 115 windows, ends x"0372"
-constant C_HMAP_ADF_DF2_GUARD : std_logic_vector(15 downto 0) := x"0373";     -- 8 kB guard behind the df2 pool
+constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- ascal: 256 windows = 2 MB, ends x"00FF"
+constant C_HMAP_ADF_DF0       : std_logic_vector(15 downto 0) := x"0100";     -- df0: ADF image pool, 115 windows, ends x"0172"
+constant C_HMAP_ADF_DF0_GUARD : std_logic_vector(15 downto 0) := x"0173";     -- 8 kB guard behind the df0 pool
+constant C_HMAP_ADF_DF1       : std_logic_vector(15 downto 0) := x"0180";     -- df1: ADF image pool, 115 windows, ends x"01F2"
+constant C_HMAP_ADF_DF1_GUARD : std_logic_vector(15 downto 0) := x"01F3";     -- 8 kB guard behind the df1 pool
+constant C_HMAP_ADF_DF2       : std_logic_vector(15 downto 0) := x"0200";     -- df2: ADF image pool, 115 windows, ends x"0272"
+constant C_HMAP_ADF_DF2_GUARD : std_logic_vector(15 downto 0) := x"0273";     -- 8 kB guard behind the df2 pool
+
+constant C_HMAP_MACHINE_RAM   : std_logic_vector(15 downto 0) := x"0300";     -- 1 MB: Chip x"0300"-x"033F", Slow x"0340"-x"037F"
 constant C_HMAP_TOP_GUARD     : std_logic_vector(15 downto 0) := x"03FF";     -- 8 kB guard at the top of the die: a burst past the
                                                                               -- last region must never wrap around to x"0000"
+
 constant C_HMAP_SIZE          : std_logic_vector(15 downto 0) := x"0400";     -- total HyperRAM = 1024 windows = 8 MB
+
+
 
 -- Each drive owns a 128-window (1 MB) slot: 115 windows of image pool, one guard window,
 -- and 12 windows of reserved slack. The slack stays inside the owning drive's slot, so a
@@ -159,7 +163,7 @@ constant C_ADF_POOL_BYTES     : natural :=
 -- QNICE device IDs of the Amiga core (must be >= 0x0100)
 ----------------------------------------------------------------------------------------------------------
 
--- Kickstart ROM (256 KB): the QNICE Shell streams the ROM file from the SD card
+-- Kickstart ROM (512 KB store): the QNICE Shell streams the ROM file from the SD card
 -- into this device at startup, while the core is still held in reset.
 constant C_DEV_AMIGA_KICK     : std_logic_vector(15 downto 0) := x"0100";
 
@@ -254,8 +258,9 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
 -- mandatory: if the file is missing on the SD card, the firmware shows a
 -- fatal error (including the file name) and the core does not start.
 --
--- File format: raw 256 KB dump of Kickstart 1.3 (rev 34.5, A500/A1000/A2000),
--- big-endian as dumped from the original ROM chip (no byte swapping needed).
+-- File format: raw 256 KB or 512 KB dump, big-endian (no byte swapping needed).
+-- The 512 KB store mirrors a 256 KB image through the full Kickstart CPU window.
+-- Kickstart 1.3 remains the normal A500 image; ROM capacity is not a userio config bit.
 -- Location on the SD card (FAT32, partition 1): /amiga/kick.rom
 constant KICK_ROM_NAME           : string := "/amiga/kick.rom" & ENDSTR;
 constant KICK_ROM_NAME_START     : std_logic_vector(15 downto 0) := x"0000";

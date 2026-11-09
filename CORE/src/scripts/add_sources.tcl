@@ -277,6 +277,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/vhdl/adf_mount_wrapper.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/memory/avm_cache.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/bram.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_ram_xpm.vhd"] \
 
 ]
 add_files -norecurse -fileset $obj $files
@@ -287,8 +288,13 @@ foreach f $files {
 
 
 set files [list \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Amiga_m65.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/minimig_m65a.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_clk.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Compute_ram_cs.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/chip_ram_cache3.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Amiga_ROM.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/ramctrl_hyperram.vhd"] \
 
 ]
 add_files -norecurse -fileset $obj $files
@@ -303,12 +309,22 @@ foreach f $files {
 
 # Orig MiSTer RTL files - Some Modified
 set files [list \
-	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cpu_wrapper.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/m68k_cyc_pal.vh"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/m68k_ea_pal.vh"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/m68k_misc_030.vh"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/m68k_cyc_idx.mif"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/m68k_ea_idx.mif"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/memory_router.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68k.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/microrom.mem"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/nanorom.mem"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/uaddrPla.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68kAlu.sv"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/TG68KdotC_kernel.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/TG68K.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/TG68K_ALU.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/TG68K_MMU030.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/TG68K_Pack.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_wrapper.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/agnus_audiodma.v"] \
@@ -364,15 +380,34 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/gayle.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/ide.v"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/rtc.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/fastchip.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/rtg.v"] \
 	[file normalize "${origin_dir}/CORE/src/vhdl/audio_filters.vhd"] \
 
 ]
 add_files -norecurse -fileset  $obj $files
 
+set files [list \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cpu_wrapper.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/akiko.v"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/verilog/cpu_cycles.v"] \
+
+	]
+add_files -norecurse -fileset $obj $files
+
+foreach f $files {
+	set file_obj [get_files -of_objects [get_filesets sources_1] [list $f]]
+	set_property -name "file_type" -value "SystemVerilog" -objects $file_obj
+}
+
+
+
+
 # Packages
 set files [list \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Globals_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Debug_pkg.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \
 
 ]
 add_files -norecurse -fileset $obj $files

@@ -1423,6 +1423,9 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,data_out        => int.cia_data_out(7 downto 0)
             ,tick            => agnus.vsync                         -- Tick signal from Agnus for timing purposes                            
             ,eclk            => ip.eclk
+            -- MiSTer2MEGA65 (AExp Amiga 500 port), October 2026: backport of upstream
+            -- MiSTer commit b013ce3 (PR #230). CNT idles high, as on a real A500.
+            ,cnt_in          => '1'
             ,irq             => ciaa.irq
             ,porta_in        => int.ciaa_porta_in  
             ,porta_out       => ciaa.porta_out
@@ -1449,6 +1452,9 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,data_out        => int.cia_data_out(15 downto 8)
             ,tick            => agnus.hsync
             ,eclk            => ip.eclk(8)
+            -- MiSTer2MEGA65 (AExp Amiga 500 port), October 2026: backport of upstream
+	        -- MiSTer commit b013ce3 (PR #230). CNT idles high, as on a real A500.
+            ,cnt_in          => '1'
             ,irq             => ciab.irq        -- INT6
             ,flag            => paula.index
             ,porta_in        => int.ciab_porta_in  
@@ -1514,7 +1520,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,kick1mb        => gary.sel_kick1mb
             ,kick256kmirror => gary.sel_kick256kmirror    
             ,cart           => cart.sel_cart
-            ,memory_config  => userio.memory_config(3 downto 0)
+            ,memory_config  => userio.memory_config(1 downto 0)
             ,bank           => banks.bank
         );
 
@@ -1539,12 +1545,8 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,data           => ram_bridge.data
             ,ramdata_in     => ip.ramdata_in                        
         );
-    -- minimig_sram_bridge_wrapper is designed to handle 16MB of addressing space, which requires 24 address lines. 
-    -- However, the current implementation only uses 23 address lines (address(22 downto 1)). 
-    -- To ensure proper addressing for the 16MB range, we need to set the highest address bit (address(23)) to '0'. 
-    -- This effectively limits the addressable range to 16MB, as the highest bit being '0' means that addresses from 0x000000 to 0xFFFFFF are valid.
-    -- Plus, not setting address(23) to '0' results in bit 23 being undriven, which can lead to unpredictable behavior in the memory addressing.
-    ram_bridge.address(23) <= '0';  -- Set the highest address bit to '0' for 16MB addressing
+    -- The SRAM bridge exports a banked 8 MB aperture, not the CPU's 16 MB address space.
+    ram_bridge.address(23) <= '0';
 
 
     -- Instantiate cart

@@ -3,23 +3,12 @@
 --
 -- MEGA65 main file that contains the whole machine
 --
--- The Amiga's memories live here as BRAM. The core uses port A (28.375 MHz);
--- only the Kickstart has a QNICE port (port B, 50 MHz falling edge), because the
--- QNICE address bus cannot reach the spread-out Chip and Slow RAM tiles in time:
---   2 x 256K x 8  Chip RAM  (512 KB)   no QNICE port (device id 0x0101 reserved)
---   2 x 256K x 8  Slow RAM  (512 KB)   no QNICE port (device id 0x0102 reserved)
---   2 x 128K x 8  Kickstart (256 KB)   QNICE device 0x0100 (mandatory auto-load)
--- Each memory is split into two 8-bit lanes: lane U = data bits 15:8 = the
--- byte at the even (big-endian first) address, lane L = bits 7:0 = odd byte.
--- A raw Kickstart ROM dump streamed byte-by-byte by the QNICE Shell therefore
--- lands correctly without any byte swapping.
---
--- The core side is the banked word address from minimig_sram_bridge.v
--- (the address[22:18] bank mapping in CORE/Minimig_MiSTerMEGA65/rtl/minimig_sram_bridge.v):
---   chip 512 KB at ram_addr(22:19)="0000"
---   slow 512 KB at ram_addr(22:19)="1000"  (CPU $C00000-$C7FFFF)
---   kick 256 KB at ram_addr(22:19)="1111"  (CPU $F80000-$FFFFFF, bit 18
---                                           ignored = F8/FC mirror)
+-- Amiga_M65 contains HyperRAM-backed 512 KB Chip + 512 KB Slow RAM and a
+-- 512 KB XPM Kickstart store (QNICE device 0x0100). Devices 0x0101/0x0102
+-- remain reserved. Even-address ROM bytes occupy data bits 15:8.
+-- Minimig bank 0 selects Chip, bank 8 selects Slow, and bank 15 selects ROM.
+-- The RAM wrapper translates banks 0/8 to distinct offsets in C_HMAP_MACHINE_RAM.
+-- The machine-RAM CDC master shares HyperRAM with the existing floppy arbiter tree.
 --
 -- Based on the MiSTer2MEGA65 framework template, done by sy2002 and MJoergen
 -- in 2022 and licensed under GPL v3.
@@ -276,42 +265,14 @@ signal main_rst               : std_logic;
 -- main_clk (MiSTer core's clock)
 ---------------------------------------------------------------------------------------------
 
--- Amiga memory bus (SRAM-style, served by the BRAMs below)
-signal main_ram_addr          : std_logic_vector(22 downto 1);  -- banked word address
-signal main_ram_wrdata        : std_logic_vector(15 downto 0);
-signal main_ram_rddata        : std_logic_vector(15 downto 0);
-signal main_ram_bhe_n         : std_logic;
-signal main_ram_ble_n         : std_logic;
-signal main_ram_we_n          : std_logic;
-signal main_ram_oe_n          : std_logic;
-
--- bank selects (combinational decode of the banked address)
-signal main_chip_sel          : std_logic;
-signal main_slow_sel          : std_logic;
-signal main_kick_sel          : std_logic;
-
--- registered read-mux select: matches the 1-cycle BRAM read latency
-signal main_rd_sel            : std_logic_vector(1 downto 0);   -- 00=chip, 01=slow, 10=kick
-
--- per-lane read data
-signal main_chip_q_u          : std_logic_vector(7 downto 0);
-signal main_chip_q_l          : std_logic_vector(7 downto 0);
-signal main_slow_q_u          : std_logic_vector(7 downto 0);
-signal main_slow_q_l          : std_logic_vector(7 downto 0);
-signal main_kick_q_u          : std_logic_vector(7 downto 0);
-signal main_kick_q_l          : std_logic_vector(7 downto 0);
+signal ram_qnice_dev_data       : std_logic_vector(15 downto 0);
 
 -- Amiga-local cold boot for memory-topology changes (Slow RAM / A501). The
--- controller resets only Minimig and uses a short override of Chip RAM port A
--- to invalidate the warm-boot SysBase pointer at $000004-$000007.
+-- controller resets only Minimig and queues HyperRAM writes to invalidate
+-- the warm-boot SysBase pointer at $000004-$000007.
 signal amiga_cold_reset       : std_logic;
 signal amiga_chip_scrub       : std_logic;
 signal amiga_chip_scrub_addr  : std_logic_vector(17 downto 0);
-signal main_chip_addr         : std_logic_vector(17 downto 0);
-signal main_chip_data_u       : std_logic_vector(7 downto 0);
-signal main_chip_data_l       : std_logic_vector(7 downto 0);
-signal main_chip_wren_u       : std_logic;
-signal main_chip_wren_l       : std_logic;
 
 -- LEDs of the simulated Amiga
 signal main_pwr_led           : std_logic;
@@ -406,18 +367,6 @@ signal main_qnice_rst             : std_logic;  -- QNICE reset synced into main_
 ---------------------------------------------------------------------------------------------
 -- qnice_clk
 ---------------------------------------------------------------------------------------------
-
--- write enables and read data of the QNICE side of the Kickstart ROM.
--- Chip and Slow RAM have no QNICE port: their 256 BRAM tiles are spread over
--- the whole die, and the QNICE address bus cannot reach the farthest tiles
--- within the falling-edge half-period (10 ns); such a port misses timing by
--- about 0.76 ns. The kick ROM port (64 tiles) is needed for the mandatory
--- auto-load and meets timing. See doc/developers/architecture.md, section 7.2
--- (No QNICE ports on spread-out block RAM).
-signal qnice_kick_we_u        : std_logic;
-signal qnice_kick_we_l        : std_logic;
-signal qnice_kick_q_u         : std_logic_vector(7 downto 0);
-signal qnice_kick_q_l         : std_logic_vector(7 downto 0);
 
 -- ADF mount buffer devices 0x0103 / 0x0105 / 0x0106 (three adf_mount_wrapper
 -- instances, index 0 = df0). The dirty-track event carries a per-drive request
@@ -586,6 +535,30 @@ signal hr_arb_burstcount          : std_logic_vector(4 *  8 - 1 downto 0);
 signal hr_arb_readdata            : std_logic_vector(4 * 16 - 1 downto 0);
 signal hr_arb_readdatavalid       : std_logic_vector(3 downto 0);
 signal hr_arb_waitrequest         : std_logic_vector(3 downto 0);
+
+-- Chip RAM cache backend after its main->hr CDC
+signal hr_chip_avm_write           : std_logic;
+signal hr_chip_avm_read            : std_logic;
+signal hr_chip_avm_address         : std_logic_vector(31 downto 0);
+signal hr_chip_avm_writedata       : std_logic_vector(15 downto 0);
+signal hr_chip_avm_byteenable      : std_logic_vector( 1 downto 0);
+signal hr_chip_avm_burstcount      : std_logic_vector( 7 downto 0);
+signal hr_chip_avm_readdata        : std_logic_vector(15 downto 0);
+signal hr_chip_avm_readdatavalid   : std_logic;
+signal hr_chip_avm_waitrequest     : std_logic;
+
+-- Existing four floppy masters share an outer arbiter with the machine-RAM CDC master.
+signal hr_floppy_write             : std_logic;
+signal hr_floppy_read              : std_logic;
+signal hr_floppy_address           : std_logic_vector(31 downto 0);
+signal hr_floppy_writedata         : std_logic_vector(15 downto 0);
+signal hr_floppy_byteenable        : std_logic_vector(1 downto 0);
+signal hr_floppy_burstcount        : std_logic_vector(7 downto 0);
+signal hr_floppy_readdata          : std_logic_vector(15 downto 0);
+signal hr_floppy_readdatavalid     : std_logic;
+signal hr_floppy_waitrequest       : std_logic;
+
+signal hr_core_write_owner         : std_logic_vector(2 downto 0) := (others => '0');
 
 ---------------------------------------------------------------------------------------------
 -- On-Screen-Menu bit positions: zero-based line numbers in config.vhd's OPTM_ITEMS
@@ -978,6 +951,8 @@ begin
       )
       port map (
          clk_main_i           => main_clk,
+         hr_clk_i             => hr_clk_i,
+         hr_rst_i             => hr_rst_i,
          reset_soft_i         => main_reset_core_i or amiga_cold_reset,
          reset_hard_i         => main_reset_m2m_i,
          pause_i              => main_pause_core_i,
@@ -1021,13 +996,6 @@ begin
          audio_right_o        => main_audio_right_o,
 
          -- Amiga memory bus, served by the BRAMs below
-         ram_addr_o           => main_ram_addr,
-         ram_data_o           => main_ram_wrdata,
-         ram_data_i           => main_ram_rddata,
-         ram_bhe_n_o          => main_ram_bhe_n,
-         ram_ble_n_o          => main_ram_ble_n,
-         ram_we_n_o           => main_ram_we_n,
-         ram_oe_n_o           => main_ram_oe_n,
 
          -- LEDs of the simulated Amiga
          pwr_led_o            => main_pwr_led,
@@ -1050,6 +1018,15 @@ begin
          adf_avm_readdata_i   => main_adf_avm_readdata,
          adf_avm_readdatavalid_i => main_adf_avm_readdatavalid,
          adf_avm_waitrequest_i   => main_adf_avm_waitrequest,
+         chip_avm_write_o        => hr_chip_avm_write,
+         chip_avm_read_o         => hr_chip_avm_read,
+         chip_avm_address_o      => hr_chip_avm_address,
+         chip_avm_writedata_o    => hr_chip_avm_writedata,
+         chip_avm_byteenable_o   => hr_chip_avm_byteenable,
+         chip_avm_burstcount_o   => hr_chip_avm_burstcount,
+         chip_avm_readdata_i     => hr_chip_avm_readdata,
+         chip_avm_readdatavalid_i => hr_chip_avm_readdatavalid,
+         chip_avm_waitrequest_i   => hr_chip_avm_waitrequest,
 
          -- M2M Keyboard interface
          kb_key_num_i         => main_kb_key_num_i,
@@ -1128,38 +1105,21 @@ begin
          pot1_y_i             => main_pot1_y_i,
          pot2_x_i             => main_pot2_x_i,
          pot2_y_i             => main_pot2_y_i,
+
+         -- QNICE interface for RAM and Kickstart ROM.
+         qnice_clk_i           => qnice_clk_i,
+         qnice_rst_i           => qnice_rst_i,
+         qnice_dev_id_i        => qnice_dev_id_i,
+         qnice_dev_ce_i        => qnice_dev_ce_i,
+         qnice_dev_we_i        => qnice_dev_we_i,
+         qnice_dev_addr_i      => qnice_dev_addr_i,
+         qnice_dev_data_i      => qnice_dev_data_i,
+         qnice_dev_data_o      => ram_qnice_dev_data,
+         amiga_chip_scrub      => amiga_chip_scrub,
+         amiga_chip_scrub_addr => amiga_chip_scrub_addr,
+
          rtc_i                => main_rtc_i
       ); -- i_main
-
-   ---------------------------------------------------------------------------------------------
-   -- Amiga memory decode (main_clk domain)
-   ---------------------------------------------------------------------------------------------
-
-   -- bank decode of the banked word address (see header comment)
-   main_chip_sel <= '1' when main_ram_addr(22 downto 19) = "0000" else '0';
-   main_slow_sel <= '1' when main_ram_addr(22 downto 19) = "1000" else '0';
-   main_kick_sel <= '1' when main_ram_addr(22 downto 19) = "1111" else '0';
-
-   -- The read mux select must match the 1-cycle BRAM read latency: register it.
-   -- Within one 7.09 MHz bus cycle the address is stable for 4 clk28 ticks and
-   -- the consumers sample the data in the second half of the cycle, so the
-   -- one-tick-late select is glitch-free where it matters.
-   read_mux_sel_proc : process (main_clk)
-   begin
-      if rising_edge(main_clk) then
-         if main_kick_sel = '1' then
-            main_rd_sel <= "10";
-         elsif main_slow_sel = '1' then
-            main_rd_sel <= "01";
-         else
-            main_rd_sel <= "00";
-         end if;
-      end if;
-   end process read_mux_sel_proc;
-
-   main_ram_rddata <= main_kick_q_u & main_kick_q_l when main_rd_sel = "10" else
-                      main_slow_q_u & main_slow_q_l when main_rd_sel = "01" else
-                      main_chip_q_u & main_chip_q_l;
 
    ---------------------------------------------------------------------------------------------
    -- Audio and video settings (QNICE clock domain)
@@ -1214,7 +1174,7 @@ begin
    --
    -- Device map (QNICE dev_addr is a byte address into the Amiga memories;
    -- even byte = data bits 15:8 (lane U), odd byte = bits 7:0 (lane L)):
-   --   0x0100  C_DEV_AMIGA_KICK  256 KB  Kickstart ROM (mandatory auto-load target)
+   --   0x0100  C_DEV_AMIGA_KICK  512 KB  Kickstart store (mandatory auto-load target)
    --   0x0103  C_DEV_AMIGA_ADF0  df0 ADF mount buffer in HyperRAM + CSR window 0xFFFF
    --           (adf_mount_wrapper packs its own byte order - byte address bit 0
    --           selects the HyperRAM word's low byte lane for even addresses)
@@ -1222,8 +1182,8 @@ begin
    --                             and 0x7C are also writable)
    --   0x0105  C_DEV_AMIGA_ADF1  df1 ADF mount buffer
    --   0x0106  C_DEV_AMIGA_ADF2  df2 ADF mount buffer
-   -- Chip and Slow RAM have no QNICE access for timing reasons (see the
-   -- signal declarations above); their device IDs stay reserved in globals.vhd.
+   -- Chip and Slow RAM are served through the machine-RAM HyperRAM master;
+   -- their QNICE device IDs stay reserved in globals.vhd.
    ---------------------------------------------------------------------------------------------
 
    core_specific_devices : process(all)
@@ -1232,20 +1192,12 @@ begin
       qnice_dev_data_o <= x"EEEE";
       qnice_dev_wait_o <= '0';
 
-      qnice_kick_we_u  <= '0';
-      qnice_kick_we_l  <= '0';
       qnice_adf_ce     <= "000";
 
       case qnice_dev_id_i is
 
          when C_DEV_AMIGA_KICK =>
-            qnice_kick_we_u <= qnice_dev_ce_i and qnice_dev_we_i and not qnice_dev_addr_i(0);
-            qnice_kick_we_l <= qnice_dev_ce_i and qnice_dev_we_i and     qnice_dev_addr_i(0);
-            if qnice_dev_addr_i(0) = '0' then
-               qnice_dev_data_o <= x"00" & qnice_kick_q_u;
-            else
-               qnice_dev_data_o <= x"00" & qnice_kick_q_l;
-            end if;
+            qnice_dev_data_o <= ram_qnice_dev_data;
 
          when C_DEV_AMIGA_ADF0 =>
             qnice_adf_ce(0)  <= qnice_dev_ce_i;
@@ -1395,149 +1347,6 @@ begin
          qnice_fdd_served   <= f_gray2bin(qnice_fdd_served_s);
       end if;
    end process fdd_served_proc;
-
-   ---------------------------------------------------------------------------------------------
-   -- Dual Clocks: the Amiga's memories
-   --
-   -- Port A: Amiga core, rising edge of the 28.375 MHz clock. Synchronous BRAM
-   --         with 1 clk28 read latency easily meets the chipset bus timing
-   --         (address stable from the start of each 7.09 MHz cycle, data
-   --         consumed in its second half).
-   -- Port B: QNICE, falling edge of the 50 MHz QNICE clock (M2M convention).
-   ---------------------------------------------------------------------------------------------
-
-   -- Chip and Slow RAM: single-ported from the QNICE perspective (port B
-   -- completely tied off, so no QNICE-domain routing reaches these 256 BRAM
-   -- tiles - see the timing note at the qnice signal declarations).
-   -- During an Amiga-local cold boot only, the existing Chip RAM port is
-   -- overridden for two clocks to clear $000004-$000007. Both byte lanes are
-   -- written together; the 68000 and chipset are held in reset throughout.
-   main_chip_addr   <= amiga_chip_scrub_addr when amiga_chip_scrub = '1' else main_ram_addr(18 downto 1);
-   main_chip_data_u <= (others => '0') when amiga_chip_scrub = '1' else main_ram_wrdata(15 downto 8);
-   main_chip_data_l <= (others => '0') when amiga_chip_scrub = '1' else main_ram_wrdata(7 downto 0);
-   main_chip_wren_u <= '1' when amiga_chip_scrub = '1' else
-                       main_chip_sel and not main_ram_we_n and not main_ram_bhe_n;
-   main_chip_wren_l <= '1' when amiga_chip_scrub = '1' else
-                       main_chip_sel and not main_ram_we_n and not main_ram_ble_n;
-
-   chip_ram_u : entity work.dualport_2clk_ram
-      generic map (
-         ADDR_WIDTH => 18,
-         DATA_WIDTH => 8
-      )
-      port map (
-         clock_a   => main_clk,
-         address_a => main_chip_addr,
-         data_a    => main_chip_data_u,
-         wren_a    => main_chip_wren_u,
-         q_a       => main_chip_q_u,
-
-         clock_b   => '0',
-         address_b => (others => '0'),
-         data_b    => (others => '0'),
-         wren_b    => '0',
-         q_b       => open
-      ); -- chip_ram_u
-
-   chip_ram_l : entity work.dualport_2clk_ram
-      generic map (
-         ADDR_WIDTH => 18,
-         DATA_WIDTH => 8
-      )
-      port map (
-         clock_a   => main_clk,
-         address_a => main_chip_addr,
-         data_a    => main_chip_data_l,
-         wren_a    => main_chip_wren_l,
-         q_a       => main_chip_q_l,
-
-         clock_b   => '0',
-         address_b => (others => '0'),
-         data_b    => (others => '0'),
-         wren_b    => '0',
-         q_b       => open
-      ); -- chip_ram_l
-
-   slow_ram_u : entity work.dualport_2clk_ram
-      generic map (
-         ADDR_WIDTH => 18,
-         DATA_WIDTH => 8
-      )
-      port map (
-         clock_a   => main_clk,
-         address_a => main_ram_addr(18 downto 1),
-         data_a    => main_ram_wrdata(15 downto 8),
-         wren_a    => main_slow_sel and not main_ram_we_n and not main_ram_bhe_n,
-         q_a       => main_slow_q_u,
-
-         clock_b   => '0',
-         address_b => (others => '0'),
-         data_b    => (others => '0'),
-         wren_b    => '0',
-         q_b       => open
-      ); -- slow_ram_u
-
-   slow_ram_l : entity work.dualport_2clk_ram
-      generic map (
-         ADDR_WIDTH => 18,
-         DATA_WIDTH => 8
-      )
-      port map (
-         clock_a   => main_clk,
-         address_a => main_ram_addr(18 downto 1),
-         data_a    => main_ram_wrdata(7 downto 0),
-         wren_a    => main_slow_sel and not main_ram_we_n and not main_ram_ble_n,
-         q_a       => main_slow_q_l,
-
-         clock_b   => '0',
-         address_b => (others => '0'),
-         data_b    => (others => '0'),
-         wren_b    => '0',
-         q_b       => open
-      ); -- slow_ram_l
-
-   -- Kickstart: read-only from the Amiga side (wren_a fixed '0'); written only
-   -- by the QNICE Shell during the mandatory auto-load. The core-side address
-   -- ignores bit 18, mirroring the 256 KB ROM at $F80000 and $FC0000.
-   kick_rom_u : entity work.dualport_2clk_ram
-      generic map (
-         ADDR_WIDTH => 17,
-         DATA_WIDTH => 8,
-         FALLING_B  => true
-      )
-      port map (
-         clock_a   => main_clk,
-         address_a => main_ram_addr(17 downto 1),
-         data_a    => (others => '0'),
-         wren_a    => '0',
-         q_a       => main_kick_q_u,
-
-         clock_b   => qnice_clk_i,
-         address_b => qnice_dev_addr_i(17 downto 1),
-         data_b    => qnice_dev_data_i(7 downto 0),
-         wren_b    => qnice_kick_we_u,
-         q_b       => qnice_kick_q_u
-      ); -- kick_rom_u
-
-   kick_rom_l : entity work.dualport_2clk_ram
-      generic map (
-         ADDR_WIDTH => 17,
-         DATA_WIDTH => 8,
-         FALLING_B  => true
-      )
-      port map (
-         clock_a   => main_clk,
-         address_a => main_ram_addr(17 downto 1),
-         data_a    => (others => '0'),
-         wren_a    => '0',
-         q_a       => main_kick_q_l,
-
-         clock_b   => qnice_clk_i,
-         address_b => qnice_dev_addr_i(17 downto 1),
-         data_b    => qnice_dev_data_i(7 downto 0),
-         wren_b    => qnice_kick_we_l,
-         q_b       => qnice_kick_q_l
-      ); -- kick_rom_l
 
    ---------------------------------------------------------------------------------------------
    -- Hardware Floppy: connector driving, 50 MHz front end, CDC and diagnostics
@@ -1981,9 +1790,10 @@ begin
 
    assert unsigned(C_HMAP_ADF_DF0_GUARD) < unsigned(C_HMAP_ADF_DF1) and
           unsigned(C_HMAP_ADF_DF1_GUARD) < unsigned(C_HMAP_ADF_DF2) and
-          unsigned(C_HMAP_ADF_DF2_GUARD) < unsigned(C_HMAP_TOP_GUARD) and
+          unsigned(C_HMAP_ADF_DF2_GUARD) < unsigned(C_HMAP_MACHINE_RAM) and
+          to_integer(unsigned(C_HMAP_MACHINE_RAM)) + 128 < to_integer(unsigned(C_HMAP_TOP_GUARD)) and
           unsigned(C_HMAP_TOP_GUARD)     < unsigned(C_HMAP_SIZE)
-      report "HyperRAM: the drive pools are not ordered and guarded"
+      report "HyperRAM: the drive pools and machine RAM are not ordered and guarded"
       severity failure;
 
    gen_adf_wrapper : for u in 0 to 2 generate
@@ -2184,8 +1994,7 @@ begin
       hr_adf_avm_waitrequest(u)   <= hr_arb_waitrequest(u + 1);
    end generate gen_arb_flatten;
 
-   -- round-robin per whole transaction; the masters never compete in practice
-   -- (a mount streams while the engine is idle and vice versa)
+   -- Preserve the four-master floppy tree; avm_arbit_general supports only three or four.
    i_avm_arbit_adf : entity work.avm_arbit_general
       generic map (
          G_NUM_SLAVES   => 4,
@@ -2207,15 +2016,54 @@ begin
          s_avm_readdatavalid_o => hr_arb_readdatavalid,
          s_avm_waitrequest_o   => hr_arb_waitrequest,
 
-         m_avm_write_o         => hr_core_write_o,
-         m_avm_read_o          => hr_core_read_o,
-         m_avm_address_o       => hr_core_address_o,
-         m_avm_writedata_o     => hr_core_writedata_o,
-         m_avm_byteenable_o    => hr_core_byteenable_o,
-         m_avm_burstcount_o    => hr_core_burstcount_o,
-         m_avm_readdata_i      => hr_core_readdata_i,
-         m_avm_readdatavalid_i => hr_core_readdatavalid_i,
-         m_avm_waitrequest_i   => hr_core_waitrequest_i
+         m_avm_write_o         => hr_floppy_write,
+         m_avm_read_o          => hr_floppy_read,
+         m_avm_address_o       => hr_floppy_address,
+         m_avm_writedata_o     => hr_floppy_writedata,
+         m_avm_byteenable_o    => hr_floppy_byteenable,
+         m_avm_burstcount_o    => hr_floppy_burstcount,
+         m_avm_readdata_i      => hr_floppy_readdata,
+         m_avm_readdatavalid_i => hr_floppy_readdatavalid,
+         m_avm_waitrequest_i   => hr_floppy_waitrequest
       ); -- i_avm_arbit_adf
+
+   i_avm_arbit_machine : entity work.avm_arbit
+      generic map (
+         G_PREFER_SWAP => false,
+         G_FREQ_HZ => 100_000_000,
+         G_ADDRESS_SIZE => 32,
+         G_DATA_SIZE => 16
+      )
+      port map (
+         clk_i => hr_clk_i,
+         rst_i => hr_rst_i,
+         s0_avm_write_i => hr_floppy_write,
+         s0_avm_read_i => hr_floppy_read,
+         s0_avm_address_i => hr_floppy_address,
+         s0_avm_writedata_i => hr_floppy_writedata,
+         s0_avm_byteenable_i => hr_floppy_byteenable,
+         s0_avm_burstcount_i => hr_floppy_burstcount,
+         s0_avm_readdata_o => hr_floppy_readdata,
+         s0_avm_readdatavalid_o => hr_floppy_readdatavalid,
+         s0_avm_waitrequest_o => hr_floppy_waitrequest,
+         s1_avm_write_i => hr_chip_avm_write,
+         s1_avm_read_i => hr_chip_avm_read,
+         s1_avm_address_i => hr_chip_avm_address,
+         s1_avm_writedata_i => hr_chip_avm_writedata,
+         s1_avm_byteenable_i => hr_chip_avm_byteenable,
+         s1_avm_burstcount_i => hr_chip_avm_burstcount,
+         s1_avm_readdata_o => hr_chip_avm_readdata,
+         s1_avm_readdatavalid_o => hr_chip_avm_readdatavalid,
+         s1_avm_waitrequest_o => hr_chip_avm_waitrequest,
+         m_avm_write_o => hr_core_write_o,
+         m_avm_read_o => hr_core_read_o,
+         m_avm_address_o => hr_core_address_o,
+         m_avm_writedata_o => hr_core_writedata_o,
+         m_avm_byteenable_o => hr_core_byteenable_o,
+         m_avm_burstcount_o => hr_core_burstcount_o,
+         m_avm_readdata_i => hr_core_readdata_i,
+         m_avm_readdatavalid_i => hr_core_readdatavalid_i,
+         m_avm_waitrequest_i => hr_core_waitrequest_i
+      );
 
 end architecture synthesis;
