@@ -661,9 +661,11 @@ amiga_clk_inst : entity work.Amiga_Clk
 
 
 
--- DJR: NOTE: will need to review mappings when fastchip is included, plus full wrapper.
--- For now, just use the cpu_wrapper to get the CPU working with the minimig module.
+-- HyperRAM is behind Minimig's chip bus, not the wrapper's direct SDRAM port.
 i_cpu_wrapper : entity work.cpu_wrapper
+      generic map (
+         A500_ONLY       => 1
+      )
       port map (
          reset            => mini.cpu_reset_n      -- active low, from minimig
         ,reset_out       => cpuwrap.reset_out     -- fx68k RESET instruction feedback,
@@ -672,9 +674,7 @@ i_cpu_wrapper : entity work.cpu_wrapper
         ,ph1             => int.cpu_ph1
         ,ph2             => int.cpu_ph2
 
-        -- ,cpucfg          => "00"                -- 68000; MUST be constant so the
-                                                 -- removed-TG68K muxes constant-fold
-        ,cpucfg          => mini.cpucfg       -- Should come thu from userio config 
+        ,cpucfg          => "000" & mini.cpucfg  -- userio exports the two CPU-type bits
         ,ntsc            => mini.ntsc
         ,fastramcfg      => "000"               -- no Zorro fast RAM
         ,cachecfg        => "000"               -- no caches
@@ -713,7 +713,7 @@ i_cpu_wrapper : entity work.cpu_wrapper
          
         --,ramsel          => open  -- TBC to be mapped to compute ram_CS module
         ,ramsel          => cpuwrap.ramsel
-        ,ramaddr         => open        -- TBC to map to new ram controller for cpu address bus
+        ,ramaddr         => open        -- inactive in A500_ONLY mode
         ,ramdin          => open
         ,ramdout         => x"0000"
         ,ramdout2        => x"0000"

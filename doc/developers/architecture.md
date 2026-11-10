@@ -39,6 +39,16 @@ from the MiSTer [Minimig-AGA](https://github.com/MiSTer-devel/Minimig-AGA_MiSTer
 core, of which AExp uses only the A500 subset: no ECS, no AGA, no 68020, no
 Fast RAM, no IDE.
 
+`Amiga_M65.vhd` instantiates the updated `cpu_wrapper.v` with `A500_ONLY=1`.
+This selects fx68k and disables expansion-card autoconfiguration (including
+the unconnected Toccata/A2065 backends). All CPU accesses use Minimig's chip
+bus; the wrapper's separate SDRAM/DDR CPU port stays inactive. HyperRAM is
+behind the chipset's SRAM bridge, not that dedicated CPU port. In particular,
+`$DD4000-$DD5FFF` must not select the dedicated port: its `ramready` input is
+tied low, so doing so hangs the CPU. The wrapper's five-bit configuration
+input explicitly zero-extends the two CPU-type bits exported by userio.
+`A500_ONLY=0` retains the imported wrapper's multi-CPU routing.
+
 The current port uses HyperRAM for machine RAM, with a shared write-through
 cache. Kickstart remains in an XPM memory on the FPGA. The previous all-BRAM
 machine-RAM implementation has been removed from the active RAM wrapper.
@@ -388,6 +398,22 @@ The synthesizable filenames and project source lists are unchanged. After
 simulation, rebuild the active Vivado project and inspect utilization and
 routed timing again; a previous all-BRAM or disconnected-HyperRAM report
 does not validate this design.
+
+### CPU startup regression
+
+```powershell
+.\CORE\src\tests\run_cpu_tests.ps1
+```
+
+The test uses the real updated CPU wrapper, fx68k microcode and `Amiga_Clk`,
+with a small original test program and a behavioral chip-bus responder.
+It checks reset-vector fetch, instruction execution, Chip/Slow RAM
+read/write, variable DTACK latency, `$DD4000` routing and returned data,
+absence of phantom expansion cards, and the CPU's RESET output. It runs both
+with free-running chipset timing and with simulated machine-RAM clock holds.
+Both runs must reach `PASS: real fx68k boots`. The inactive TG68K dependencies
+are compiled, not stubbed. This is not a full-chipset boot or a replacement for
+testing the built core with Kickstart on hardware.
 
 ## 6. The QNICE firmware
 

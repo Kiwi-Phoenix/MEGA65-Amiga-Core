@@ -471,7 +471,8 @@ wire mem_write_sel    = (cmd[3:0] == 0); // A_A_A_A B,B,... || write system memo
 wire reset_ctrl_sel   = (cmd[3:0] == 1); // XXXXHRBC || reset control   | H - CPU halt, R - reset, B - reset to bootloader, C - reset control block
 wire aud_sel          = (cmd[3:0] == 2);
 wire chip_cfg_sel     = (cmd[3:0] == 3); // XXXGEANT || chipset config  | G - AGA, E - ECS, A - OCS A1000, N - NTSC, T - turbo
-wire cpu_cfg_sel      = (cmd[3:0] == 4); // XXXXKCTT || cpu config      | K - fast kickstart enable, C - CPU cache enable, TT - CPU type (00=68k, 01=68k10, 10=68k20)
+// wire cpu_cfg_sel      = (cmd[3:0] == 4); // XXXXKCTT || cpu config      | K - fast kickstart enable, C - CPU cache enable, TT - CPU type (00=68k, 01=68k10, 10=68k20)
+wire cpu_cfg_sel      = (cmd[3:0] == 4); // SSPCCCTT || cpu config      | SS - 01: 68030 at 40MHz, 10: 68030 at 50MHz, P - stock speed throttle (68020), CCC - cache config, TT - CPU type (00=68000, 01=68010, 10=68030, 11=68020)
 wire memory_cfg_sel   = (cmd[3:0] == 5); // XHFFSSCC || memory config   | H - HRTmon, FF - fast, SS - slow, CC - chip
 wire video_cfg_sel    = (cmd[3:0] == 6); // DDHHLLSS || video config    | DD - dither, HH - hires interp. filter, LL - lowres interp. filter, SS - scanline mode
 wire floppy_cfg_sel   = (cmd[3:0] == 7); // XXXXXFFS || floppy config   | FF - drive number, S - floppy speed
@@ -508,11 +509,14 @@ always @(posedge clk) begin : host_cmd_blk
 
 			if(!bcnt) begin
 				if (reset_ctrl_sel)   {cpuhlt, cpurst, usrrst} <= IO_DIN[2:0];
-				if (chip_cfg_sel)     t_chipset_config <= IO_DIN[4:0];
-				if (cpu_cfg_sel)      t_cpu_config <= IO_DIN[4:0];
+				// if (chip_cfg_sel)     t_chipset_config <= IO_DIN[4:0];
+				if (chip_cfg_sel)     t_chipset_config <= IO_DIN[5:0];
+				// if (cpu_cfg_sel)      t_cpu_config <= IO_DIN[4:0];
+				if (cpu_cfg_sel)      t_cpu_config <= IO_DIN[7:0];
 				if (memory_cfg_sel)   t_memory_config <= IO_DIN[7:0];
 				if (video_cfg_sel)    {blver, ar, scanline} <= {IO_DIN[11:8],IO_DIN[2:0]};
-				if (floppy_cfg_sel)   floppy_config <= IO_DIN[3:0];
+				// if (floppy_cfg_sel)   floppy_config <= IO_DIN[3:0];
+				if (floppy_cfg_sel)   floppy_config <= IO_DIN[4:0];
 				if (harddisk_cfg_sel) t_ide_config <= IO_DIN[5:0];
 				if (joystick_cfg_sel) {joy_swap, cd32pad, joy_ana_en} <= {IO_DIN[3], ~IO_DIN[1] & IO_DIN[2], IO_DIN[1]};
 				if (aud_sel)          aud_mix <= IO_DIN[1:0];

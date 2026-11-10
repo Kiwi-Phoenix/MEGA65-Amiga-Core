@@ -24,7 +24,11 @@
 //--------------------------------------------------------------------------//
 //--------------------------------------------------------------------------//
 
-module cpu_wrapper
+// AExp has no dedicated CPU SDRAM/DDR port or expansion-card backends.
+// Machine RAM, including HyperRAM, is reached through the Minimig chip bus.
+module cpu_wrapper #(
+	parameter A500_ONLY = 0
+)
 (
 	input             reset,
 	output reg        reset_out,
@@ -115,7 +119,7 @@ wire        ec030      = (cpucfg[1:0] == 2'b10) & cpucfg[2];
 wire        z3cpu      = cpucfg[1] & ~ec020;
 wire [31:0] cpu_addr_m = ec020 ? {8'd0, cpu_addr_p[23:0]} : cpu_addr_p;
 
-wire   ramsel_i     = cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
+wire   ramsel_i     = !A500_ONLY & cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
 assign ramsel       = ramsel_i & ~req_gate;
 assign ramshared    = sel_dd;
 
@@ -129,6 +133,12 @@ wire sel_kickram;
 wire sel_zram;
 wire sel_dd;
 wire sel_rtg;
+reg [31:0] cpu_addr;
+reg wr;
+reg turbochip_d;
+reg turbokick_d;
+wire cchip = turbochip_d & !cpustate;
+wire ckick = turbokick_d & !cpustate;
 assign rtg_reg_sel = rtg_ena & (cpu_addr_m[31:24] == rtg_base) & cpu_addr_m[23] & ~|cpu_addr_m[22:16];
 
 memory_router u_memory_router
@@ -169,7 +179,6 @@ assign fastchip_lds = lds_in | req_gate;
 assign fastchip_uds = uds_in | req_gate;
 assign fastchip_rnw = wr;
 
-reg  [31:0] cpu_addr;
 reg  [15:0] cpu_dout;
 wire        zram_sel   = |ramaddr[28:26];
 wire  [1:0] ramdat_sel = {ramsel_i & zram_sel, ramsel_i & (~zram_sel | sel_rtg)};
@@ -179,14 +188,13 @@ wire [15:0] cpu_din_o  = fastchip_selack ? fastchip_dout :
 wire [15:0] cpu_din    = (ramdat_sel == 1) ? ramdout :
                          (ramdat_sel == 2) ? ramdout2 :
                          (ramdat_sel == 3) ? {ramdout2[7:0], ramdout2[15:8]} : cpu_din_o;
-reg         wr;
 reg         uds_in;
 reg         lds_in;
 reg  [15:0] chip_data;
 reg  [31:0] vbr;
 
 always @* begin
-	if(cpucfg[1:0]) begin
+	if(!A500_ONLY && cpucfg[1:0]) begin
 		cpu_dout     = cpu_dout_p;
 		cpu_addr     = cpu_addr_m;
 		cpustate     = cpustate_p;
@@ -354,11 +362,6 @@ fx68k cpu_inst_o
 
 wire cpu_req = (cpustate != 1);
 
-wire cchip = turbochip_d & !cpustate;
-wire ckick = turbokick_d & !cpustate;
-
-reg turbochip_d;
-reg turbokick_d;
 reg ic_ena;
 always @(posedge clk) begin
 	if (~reset | ~reset_out) begin
@@ -408,7 +411,7 @@ cpu_cycles cycles
 reg as_o_d = 1;
 always @(posedge clk) begin
 	as_o_d <= as_o;
-	if (cpucfg[1:0]) ar_fetch <= clkena_p_throttled & (cpustate_p == 0) & ~skip_rd & ~req_gate &
+	if (!A500_ONLY && cpucfg[1:0]) ar_fetch <= clkena_p_throttled & (cpustate_p == 0) & ~skip_rd & ~req_gate &
 	                             ~(cpu_addr_m[31:19] == {8'h00, 5'b10101});
 	else             ar_fetch <= as_o_d & ~as_o & (fc_o[1:0] == 2'b10) & ~(cpu_addr_o[23:19] == 5'b10101);
 end
@@ -809,11 +812,11 @@ always @(posedge clk) begin
 	old_uds <= chip_uds;
 
 	if (~reset | ~reset_out) begin
-		ac_memcard  <= (cpucfg[1] & ~ec020) ? fastramcfg : fastramcfg[2] ? 3'd3 : {1'b0, fastramcfg[1:0]};
-		ac_toccata  <= cdtv_mode ? 1'b0 : 1'b1;
-		ac_a2065    <= 1;
-		ac_cdtv     <= cdtv_mode;
-		ac_rtg      <= z3cpu;
+		ac_memcard  <= A500_ONLY ? 3'd0 : (cpucfg[1] & ~ec020) ? fastramcfg : fastramcfg[2] ? 3'd3 : {1'b0, fastramcfg[1:0]};
+		ac_toccata  <= !A500_ONLY & ~cdtv_mode;
+		ac_a2065    <= !A500_ONLY;
+		ac_cdtv     <= !A500_ONLY & cdtv_mode;
+		ac_rtg      <= !A500_ONLY & z3cpu;
 		rtg_ena     <= 0;
 		cdtv_base   <= 8'hE9;
 		z2ram_ena   <= 0;
@@ -874,7 +877,7 @@ always @(posedge clk) begin
 	end
 end
 
-assign toccata_ena = ~ac_toccata & ~cdtv_mode;
-assign a2065_ena   = ~ac_a2065;
+assign toccata_ena = !A500_ONLY & ~ac_toccata & ~cdtv_mode;
+assign a2065_ena   = !A500_ONLY & ~ac_a2065;
 
 endmodule
