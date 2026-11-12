@@ -2699,8 +2699,10 @@ RTC_LAST_MIN    .BLOCK 1                        ; last internal minute seen by
 ; dependencies (M2M-UPSTREAM osm-deps); the three manual ROMs are the mount
 ; lines of the three simulated floppy drives.
 ; MENU_HEAP_SIZE  .EQU 2336
-MENU_HEAP_SIZE  .EQU 2560
+; MENU_HEAP_SIZE  .EQU 2560
+; MENU_HEAP_SIZE  .EQU 1984
 ; MENU_HEAP_SIZE  .EQU 3200
+MENU_HEAP_SIZE  .EQU 2560
 
 #ifndef RELEASE
 
@@ -2711,6 +2713,7 @@ MENU_HEAP_SIZE  .EQU 2560
 ; The debug build uses a combined heap (HEAP_SIZE + MENU_HEAP_SIZE) of 7040
 ; words; the stack check of the release layout is explained further below.
 ; HEAP_SIZE       .EQU 4704                       ; 7040 - 2336 = 4704
+; HEAP_SIZE       .EQU 4480                       ; 7040 - 2560 = 4480
 HEAP_SIZE       .EQU 4480                       ; 7040 - 2560 = 4480
 ; HEAP_SIZE       .EQU 3840                       ; 7040 - 3200 = 3840
 HEAP            .BLOCK 1
@@ -2719,6 +2722,7 @@ HEAP            .BLOCK 1
 #else
 
 ; HEAP_SIZE       .EQU 27744                      ; 30080 - 2336 = 27744
+; HEAP_SIZE       .EQU 27520                      ; 30080 - 2560 = 27520
 HEAP_SIZE       .EQU 27520                      ; 30080 - 2560 = 27520
 ; HEAP_SIZE       .EQU 26880                      ; 30080 - 3200 = 26880
 HEAP            .BLOCK 1
@@ -2743,7 +2747,8 @@ HEAP            .BLOCK 1
 ; B_STACK_SIZE: Size of local stack of the the file- and directory browser. It
 ; should also have a minimum size of 768 words. If you are not using the
 ; Shell, then B_STACK_SIZE is not used.
-STACK_SIZE      .EQU    1536
+; STACK_SIZE      .EQU    1536
+STACK_SIZE      .EQU    3072
 B_STACK_SIZE    .EQU    768
 
 #include "../../M2M/rom/main_vars.asm"

@@ -14,7 +14,7 @@ set BOARD "R6"
 # set BOARD "R3"
 set origin_dir "d:/Retro/SourceTree/Repos/Amiga-Core"
 set proj_name "Core-$BOARD"
-set proj_dir "${origin_dir}/CORE/Project"
+set proj_dir "${origin_dir}/CORE/Project_${BOARD}"
 set fpga_part "xc7a200tfbg484-2"
 
 # ------------------------------------------------------------

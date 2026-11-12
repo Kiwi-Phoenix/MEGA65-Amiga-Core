@@ -629,52 +629,52 @@ constant C_DRV_HW             : std_logic_vector(1 downto 0) := "01";  -- the ME
 constant C_DRV_OFF            : std_logic_vector(1 downto 0) := "10";  -- unit does not exist
 
 -- An OCS PAL Amiga is a 50 Hz machine, so only 50 Hz HDMI modes are offered.
-constant C_MENU_HDMI_16_9_50  : natural := 41;
-constant C_MENU_HDMI_4_3_50   : natural := 42;
-constant C_MENU_HDMI_5_4_50   : natural := 43;
+constant C_MENU_HDMI_16_9_50  : natural := 72;
+constant C_MENU_HDMI_4_3_50   : natural := 73;
+constant C_MENU_HDMI_5_4_50   : natural := 74;
 
 -- DVI (no sound): single-select, default OFF. Drives the framework's qnice_dvi
 -- input, which makes M2M's vga_to_hdmi.vhd force plain DVI encoding on every
 -- non-video period - no audio sample packets and no HDMI data islands at all.
 -- Pixel timing is untouched, so the picture geometry stays identical. The bit is
 -- consumed in the qnice_clk domain; vga_to_hdmi.vhd does its own CDC.
-constant C_MENU_HDMI_DVI      : natural := 45;
+constant C_MENU_HDMI_DVI      : natural := 76;
 
 -- The HDMI Filter radio is read by the firmware only (dispatcher
 -- LOAD_HDMI_FILTER with ASCAL_USAGE=1), never by any VHDL: these eight
 -- lines exist solely as the scrape source for osm_const.asm.
-constant C_MENU_FLT_NO_FILTER     : natural := 51;
-constant C_MENU_FLT_SHARP         : natural := 52;
-constant C_MENU_FLT_BICUBIC       : natural := 53;
-constant C_MENU_FLT_SMOOTH        : natural := 54;
-constant C_MENU_FLT_LANCZOS       : natural := 55;
-constant C_MENU_FLT_SCANLINES     : natural := 56;
-constant C_MENU_FLT_CRT_SVIDEO    : natural := 57;
-constant C_MENU_FLT_CRT_COMPOSITE : natural := 58;
+constant C_MENU_FLT_NO_FILTER     : natural := 82;
+constant C_MENU_FLT_SHARP         : natural := 83;
+constant C_MENU_FLT_BICUBIC       : natural := 84;
+constant C_MENU_FLT_SMOOTH        : natural := 85;
+constant C_MENU_FLT_LANCZOS       : natural := 86;
+constant C_MENU_FLT_SCANLINES     : natural := 87;
+constant C_MENU_FLT_CRT_SVIDEO    : natural := 88;
+constant C_MENU_FLT_CRT_COMPOSITE : natural := 89;
 
 -- HDMI flicker-free toggle: single-select, default ON, read here in HDL (like the VGA
 -- radio) and CDC'd into the hr_clk domain to drive the core-speed FSM (GitHub #12).
-constant C_MENU_HDMI_FF       : natural := 61;
+constant C_MENU_HDMI_FF       : natural := 92;
 
-constant C_MENU_VGA_STD       : natural := 65;   -- VGA: Standard (scandoubled 31.25 kHz); default
-constant C_MENU_VGA_15KHZHSVS : natural := 69;   -- VGA: raw 15.625 kHz RGB with separate HS/VS
-constant C_MENU_VGA_15KHZCS   : natural := 70;   -- VGA: raw 15.625 kHz RGB with composite sync (SCART)
+constant C_MENU_VGA_STD       : natural := 96;   -- VGA: Standard (scandoubled 31.25 kHz); default
+constant C_MENU_VGA_15KHZHSVS : natural := 100;   -- VGA: raw 15.625 kHz RGB with separate HS/VS
+constant C_MENU_VGA_15KHZCS   : natural := 101;   -- VGA: raw 15.625 kHz RGB with composite sync (SCART)
 
 -- OSM Scaling follows the C64 layout: line 77 (100%, default) maps to bit 0,
 -- while line 85 (50%) maps to bit 8 for the framework's first_nonzero_bit decode.
-subtype C_MENU_OSM_SCALING is natural range 85 downto 77;
+subtype C_MENU_OSM_SCALING is natural range 116 downto 108;
 
 -- Volume radio (master volume, 5% steps): line 94 (100%, default) down to line 114
 -- (0% = mute). Decoded below into main_volume (0..20 step index) and applied in
 -- main.vhd as a perceptual Q15 attenuation (C_VOL_LUT) on the final Paula mix,
 -- ahead of the framework's split into the HDMI and analog audio paths.
-subtype C_MENU_VOLUME is natural range 114 downto 94;
+subtype C_MENU_VOLUME is natural range 59 downto 39;
 
 -- Stereo crossfeed radio ("Stereo: %s" submenu): line 120 (Full Stereo, default)
 -- down to line 123 (Mono). Decoded below into main_stereo_mix using MiSTer's
 -- aud_mix encoding (00 = full separation, 01 = 87.5%/12.5%, 10 = 75%/25%,
 -- 11 = mono) and applied in main.vhd's audio_filters ahead of the master volume.
-subtype C_MENU_STEREO is natural range 123 downto 120;
+subtype C_MENU_STEREO is natural range 127 downto 124;
 
 -- Paula output filters (MiSTer Minimig.sv parity), both single-select toggles
 -- with OPTM_G_STDSEL = default ON. A500 Filter inserts the fixed 4400 Hz
@@ -682,31 +682,32 @@ subtype C_MENU_STEREO is natural range 123 downto 120;
 -- Filter arms the switchable 3 kHz low-pass on CIA-A PA1, which then follows
 -- the simulated power LED live (MiSTer's "Auto(LED)"). Both are static OSM bits
 -- wired straight into main.vhd like the keyboard/VGA bits.
-constant C_MENU_A500FILT      : natural := 126;
-constant C_MENU_LEDFILT       : natural := 127;
+constant C_MENU_A500FILT      : natural := 130;
+constant C_MENU_LEDFILT       : natural := 131;
 
 -- Keyboard mapping mode radio: '1' = Amiga (pure positional), '0' = MEGA65 (semantic
 -- "cap is law"; default). Read here in HDL and wired straight into keyboard.vhd via
 -- main.vhd, like the VGA/flicker-free bits. Line 132 (MEGA65) carries OPTM_G_STDSEL,
 -- so this Amiga bit is 0 at power-up (GitHub #6).
-constant C_MENU_KBD_AMIGA     : natural := 131;
+constant C_MENU_KBD_AMIGA     : natural := 135;
 
 -- OSM-open key radio: selects which key(s) drive the framework's menu-open bit
 -- (qnice_keys bit 7). Decoded below into m2m_keyb's osm_key_a/b + combo inputs and
 -- threaded core->framework->m2m_keyb, so the firmware needs no change (bit 7 keeps
 -- its meaning "the menu key"). Line 136 (Help) carries OPTM_G_STDSEL = the classic
 -- default. MEGA+Run/Stop is a two-key combo (GitHub #8).
-constant C_MENU_OSMKEY_HELP   : natural := 136;
-constant C_MENU_OSMKEY_F11    : natural := 137;
-constant C_MENU_OSMKEY_F13    : natural := 138;
-constant C_MENU_OSMKEY_COMBO  : natural := 139;
+constant C_MENU_OSMKEY_HELP   : natural := 138;
+constant C_MENU_OSMKEY_F11    : natural := 139;
+constant C_MENU_OSMKEY_F13    : natural := 140;
+constant C_MENU_OSMKEY_COMBO  : natural := 141;
 
 -- Slow RAM (A501) toggle: single-select, default ON. '1' = the classic 512 KB
 -- trapdoor expansion at $C00000 is present, '0' = chip-RAM-only A500. Wired into
 -- main.vhd -> amiga_config.vhd, which encodes it in the userio memory config
 -- (command 0xF5). amiga_cold_boot detects a change, invalidates Kickstart's warm-boot
 -- state and resets only the simulated Amiga; QNICE keeps running (GitHub #20).
-constant C_MENU_SLOWRAM       : natural := 143;
+constant C_MENU_SLOWRAM       : natural := 62;
+
 
 begin
 
@@ -811,7 +812,8 @@ begin
    -- a guaranteed STDSEL default (Help), so the fall-through = Help = classic behaviour.
    -- The MEGA+Run/Stop combo closes symmetrically (hold both again): m2m_keyb hides
    -- Run/Stop's menu-up bit 6 while MEGA is held, so no bit-6 close/bit-7 reopen bounce.
-   osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
+      
+osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
                   70 when main_osm_control_i(C_MENU_OSMKEY_F13)   = '1' else
                   61 when main_osm_control_i(C_MENU_OSMKEY_COMBO) = '1' else
                   67;                                    -- Help (default)
@@ -826,6 +828,7 @@ begin
    -- pure combinational routing in the core clock domain - no CDC. The perceptual
    -- attenuation itself lives in main.vhd (C_VOL_LUT), ahead of the framework's
    -- split into the HDMI and analog audio paths.
+
    volume_decode_proc : process (main_osm_control_i)
    begin
       main_volume <= 20;                                  -- default: 100%
@@ -840,6 +843,7 @@ begin
    -- pick; translate it into MiSTer's aud_mix encoding (bit 120 -> 00 = Full
    -- Stereo .. bit 123 -> 11 = Mono), defaulting to full separation when no bit
    -- is set yet. Static combinational routing like the volume decode above.
+   
    stereo_decode_proc : process (main_osm_control_i)
    begin
       main_stereo_mix <= "00";                            -- default: Full Stereo
@@ -931,6 +935,7 @@ begin
    -- same way (drive count is reset-latched in Paula, units are enumerated at
    -- boot). This local controller does not drive either M2M reset, so the
    -- menu, QNICE and the framework stay alive.
+   
    i_amiga_cold_boot : entity work.amiga_cold_boot
       port map (
          clk_i             => main_clk,
@@ -962,8 +967,9 @@ begin
          -- VGA output mode from the OSM: in the two retro 15 kHz modes the
          -- framework's scandoubler is bypassed and main.vhd halves the OSM
          -- overlay sampling rate accordingly
+         
          video_retro15khz_i   => main_osm_control_i(C_MENU_VGA_15KHZHSVS) or
-                                 main_osm_control_i(C_MENU_VGA_15KHZCS),
+                                 main_osm_control_i(C_MENU_VGA_15KHZCS),         
 
          -- Video output: PAL 15.625 kHz raw Amiga signal on the 28.375 MHz clock;
          -- the framework's scandoubler (on in the Standard VGA mode) doubles it
@@ -986,9 +992,9 @@ begin
          audio_volume_i       => main_volume,
 
          -- Paula output filters + stereo crossfeed (OSM "Audio" section):
-         -- static bits, applied in main.vhd's audio_filters ahead of the volume
+         -- static bits, applied in main.vhd's audio_filters ahead of the volume         
          audio_a500_filter_i  => main_osm_control_i(C_MENU_A500FILT),
-         audio_led_filter_i   => main_osm_control_i(C_MENU_LEDFILT),
+         audio_led_filter_i   => main_osm_control_i(C_MENU_LEDFILT),         
          audio_stereo_mix_i   => main_stereo_mix,
 
          -- audio output (pcm format, signed values)
@@ -1034,14 +1040,14 @@ begin
 
          -- Keyboard mapping mode: '1' = Amiga positional, '0' = MEGA65 semantic.
          -- Static OSM bit in the core clock domain, wired straight through to keyboard.vhd
-         -- (like video_retro15khz_i above).
+         -- (like video_retro15khz_i above).         
          keyboard_mode_i      => main_osm_control_i(C_MENU_KBD_AMIGA),
-
+         
          -- Slow RAM (A501) toggle: '1' = 512 KB Slow RAM at $C00000 present.
          -- Sampled by amiga_config.vhd during the Amiga-local cold boot above, so the new
-         -- topology is installed before Kickstart rebuilds its memory list.
+         -- topology is installed before Kickstart rebuilds its memory list.         
          slow_ram_i           => main_osm_control_i(C_MENU_SLOWRAM),
-
+         
          -- Floppy configuration, plus the Hardware Floppy CIA-B taps,
          -- conditioned real drive status and reconstructed word stream
          -- (front-end below)
@@ -1126,6 +1132,7 @@ begin
    ---------------------------------------------------------------------------------------------
 
    -- Default (fall-through) is 720p 50 Hz 16:9.
+
    qnice_video_mode_o <= C_VIDEO_HDMI_5_4_50   when qnice_osm_control_i(C_MENU_HDMI_5_4_50)    = '1' else
                          C_VIDEO_HDMI_4_3_50   when qnice_osm_control_i(C_MENU_HDMI_4_3_50)    = '1' else
                          C_VIDEO_HDMI_16_9_50;
@@ -1141,18 +1148,21 @@ begin
    --   15 kHz with CSYNC = raw 15.625 kHz RGB, composite sync (SCART/RGB CRTs)
    -- In the 15 kHz modes a CRT displays interlace natively (the half-line
    -- vsync offset passes through) - the most authentic Amiga picture.
+   
    qnice_scandoubler_o        <= (not qnice_osm_control_i(C_MENU_VGA_15KHZHSVS)) and
                                  (not qnice_osm_control_i(C_MENU_VGA_15KHZCS));
    qnice_retro15kHz_o         <= qnice_osm_control_i(C_MENU_VGA_15KHZHSVS) or
                                  qnice_osm_control_i(C_MENU_VGA_15KHZCS);
    qnice_csync_o              <= qnice_osm_control_i(C_MENU_VGA_15KHZCS);
-
+ 
    qnice_audio_mute_o         <= '0';                                         -- audio is not muted
    qnice_audio_filter_o       <= '0';                                         -- generic M2M filter off; the Amiga filters
                                                                               -- are in audio_filters.vhd (doc/developers/
                                                                               -- audio.md, section 4)
    qnice_zoom_crop_o          <= '0';                                         -- no zoom/crop menu item
+   
    qnice_osm_cfg_scaling_o    <= qnice_osm_control_i(C_MENU_OSM_SCALING);
+   
 
    -- ascal mode: with ASCAL_USAGE=1 (AUSE_CUSTOM) in config.vhd these inputs to
    -- the QNICE co-processor are ignored (the CSR ascal-autosync bit is cleared);
