@@ -407,7 +407,7 @@ foreach f $files {
 set files [list \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Globals_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Debug_pkg.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \	
 
 ]
 add_files -norecurse -fileset $obj $files

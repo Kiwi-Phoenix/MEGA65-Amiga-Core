@@ -17,7 +17,7 @@ package version_pkg is
 -- PRD will still show up the ABout dialog.
 --
 -- Naming conventions for version string.
--- WIP - Work in progress
+-- WIP - Work in progress / Pre-Release 
 --     - Used for Alpha and Beta releases
 -- DEV - Development builds
 --     - Used to identify a Development build.  Not for public release
@@ -25,12 +25,21 @@ package version_pkg is
 --     - Used to identify a QA build.  Not for public release.
 -- PRD - Production Build.
 --     - Used to identify a Production build.  For public release.
-
+--
+-- Build Status
+-- This constant defines the current build status of the Amiga Core design.
+-- It can be set to values like "MODIFIED / UNOFFICIAL", "OFFICIAL", etc.
+-- Derive from the VERSION constant to determine the build type if needed.
+-- PRD - OFFICIAL
+-- DEV - DEVELOPMENT
+-- WIP - WORK IN PROGRESS / PRE-RELEASE
+-- QA - QUALITY ASSURANCE
 --
 --  Can use comment in this module to tag the build with a 1-liner description.  
 
 
-    constant VERSION : string := "DEV-V3.0-A1X";   -- Development build for V3.0
+    constant VERSION : string := "DEV-V3-A1X";   -- Development build for V3.0
+    constant BUILD_STATUS : string := "DEVELOPMENT";
     
     
 

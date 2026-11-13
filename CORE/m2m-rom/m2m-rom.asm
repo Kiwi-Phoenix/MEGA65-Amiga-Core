@@ -2702,7 +2702,9 @@ RTC_LAST_MIN    .BLOCK 1                        ; last internal minute seen by
 ; MENU_HEAP_SIZE  .EQU 2560
 ; MENU_HEAP_SIZE  .EQU 1984
 ; MENU_HEAP_SIZE  .EQU 3200
-MENU_HEAP_SIZE  .EQU 2560
+; MENU_HEAP_SIZE  .EQU 2880
+; MENU_HEAP_SIZE  .EQU 3096
+MENU_HEAP_SIZE  .EQU 3196
 
 #ifndef RELEASE
 
@@ -2714,8 +2716,7 @@ MENU_HEAP_SIZE  .EQU 2560
 ; words; the stack check of the release layout is explained further below.
 ; HEAP_SIZE       .EQU 4704                       ; 7040 - 2336 = 4704
 ; HEAP_SIZE       .EQU 4480                       ; 7040 - 2560 = 4480
-HEAP_SIZE       .EQU 4480                       ; 7040 - 2560 = 4480
-; HEAP_SIZE       .EQU 3840                       ; 7040 - 3200 = 3840
+HEAP_SIZE       .EQU 3844                       ; 7040 - 3196 = 3844
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27.09k of heap for folders with many files
@@ -2723,8 +2724,7 @@ HEAP            .BLOCK 1
 
 ; HEAP_SIZE       .EQU 27744                      ; 30080 - 2336 = 27744
 ; HEAP_SIZE       .EQU 27520                      ; 30080 - 2560 = 27520
-HEAP_SIZE       .EQU 27520                      ; 30080 - 2560 = 27520
-; HEAP_SIZE       .EQU 26880                      ; 30080 - 3200 = 26880
+HEAP_SIZE       .EQU 26884                      ; 30080 - 3196 = 26884
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract
@@ -2748,7 +2748,9 @@ HEAP            .BLOCK 1
 ; should also have a minimum size of 768 words. If you are not using the
 ; Shell, then B_STACK_SIZE is not used.
 ; STACK_SIZE      .EQU    1536
-STACK_SIZE      .EQU    3072
-B_STACK_SIZE    .EQU    768
+STACK_SIZE      .EQU    1642
+; STACK_SIZE      .EQU    3072
+; B_STACK_SIZE    .EQU    768
+B_STACK_SIZE    .EQU    874
 
 #include "../../M2M/rom/main_vars.asm"
