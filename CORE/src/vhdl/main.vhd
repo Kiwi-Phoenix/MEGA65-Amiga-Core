@@ -662,9 +662,8 @@ begin
    ---------------------------------------------------------------------------
 
    -- One register on the core clock; minimig_syscontrol stretches the reset
-   -- to 4 video frames internally. While the QNICE Shell holds the M2M reset,
-   -- the Kickstart ROM is streamed into the kick BRAM (mandatory auto-load),
-   -- so the Amiga only ever starts with a valid Kickstart in place.
+   -- to 4 video frames internally. The core reset also stays asserted until
+   -- QNICE finishes the optional Kickstart transaction or selects the splash.
    reset_proc : process (ip.clk_main_i)
    begin
       if rising_edge(ip.clk_main_i) then

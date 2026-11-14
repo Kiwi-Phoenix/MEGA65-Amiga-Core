@@ -272,39 +272,73 @@ constant ABOUT_1 : string :=
 --    " Space or Run/Stop: Close"
 --    ;
 
-
-
-constant HELP_1 : string :=
+constant HELP_1 : string :=   
    "\n" &
+   "           Amiga Core for MEGA65\n" &
+   "           -=-=-=-=-=-=-=-=-=-=-\n" &
    "\n" &
-   " Go to https://a500.mega65.org\n\n" &
-   " THE MACHINE\n" &
+   " Core capabilities:\n" &
+   " PAL Only\n" &
+   " CPU Options   : 68000, 68020\n" &
+   " Chipset       : OCS, ECS, AGA\n" &
+   " RAM Pipelines : HyperRAM, SDRAM (R6 only)\n" &
+   " RAM Capacity  : User configable\n" &
+   "               : CHIP RAM: upto 2.0 MB\n" &
+   "               : SLOW RAM: upto 1.5 MB\n" &
+   " ROM           : 512 KB\n" &
    "\n" &
-   " Amiga 500, 68000 CPU, OCS, PAL only\n" &
-   " 512 KB Chip RAM + 512 KB Slow RAM\n" &
-   " Kickstart 1.3\n" &
    " Video: HDMI and analog RGB in parallel\n" &
    " Audio: via HDMI and 3.5 mm jack\n" &
    " Battery-backed real-time clock\n" & 
    "\n" &
-   " Mouse:    Port 1\n" &
-   " Joystick: Port 2\n" &
+   " Mouse    : Port 1\n" &
+   " Joystick : Port 2\n" &
    "\n" &
    " Up to three floppy drives: 880 KB ADF\n" &
    " disk images and real Amiga disks in\n" &
    " the MEGA65 drive, all read and write.\n" & 
-   "\n" &
-   " Some early games need the Slow RAM\n" &
-   " off: menu item Slow RAM (A501).\n" &
-   "\n" &
-   " Not included:\n" &
-   " Kickstart newer than 1.3\n" &
-   " ECS/AGA, NTSC, Fast RAM, hard disks\n\n" &
-   "\n" &
-   "\n" &  
    "\n" &   
+   " Not included: (on roadmap)\n" &
+   " NTSC, Fast RAM, hard disks\n" &
+   "\n" &
+   "\n" &
+   " Go to https://a500.mega65.org\n" &
+   "\n" &
    " Crsr right: Next               (1/11)\n" &
-   " Space or Run/Stop: Close";   
+   " Space or Run/Stop: Close"; 
+   
+
+-- constant HELP_1 : string :=
+--    "\n" &
+--    "\n" &
+--    " Go to https://a500.mega65.org\n\n" &
+--    " THE MACHINE\n" &
+--    "\n" &
+--    " Amiga 500, 68000 CPU, OCS, PAL only\n" &
+--    " 512 KB Chip RAM + 512 KB Slow RAM\n" &
+--    " Kickstart 1.3\n" &
+--    " Video: HDMI and analog RGB in parallel\n" &
+--    " Audio: via HDMI and 3.5 mm jack\n" &
+--    " Battery-backed real-time clock\n" & 
+--    "\n" &
+--    " Mouse:    Port 1\n" &
+--    " Joystick: Port 2\n" &
+--    "\n" &
+--    " Up to three floppy drives: 880 KB ADF\n" &
+--    " disk images and real Amiga disks in\n" &
+--    " the MEGA65 drive, all read and write.\n" & 
+--    "\n" &
+--    " Some early games need the Slow RAM\n" &
+--    " off: menu item Slow RAM (A501).\n" &
+--    "\n" &
+--    " Not included:\n" &
+--    " Kickstart newer than 1.3\n" &
+--    " ECS/AGA, NTSC, Fast RAM, hard disks\n\n" &
+--    "\n" &
+--    "\n" &  
+--    "\n" &   
+--    " Crsr right: Next               (1/11)\n" &
+--    " Space or Run/Stop: Close";   
 
 
 
@@ -832,7 +866,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 174; -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 192; -- amount of items including empty lines:
 -- constant OPTM_SIZE         : natural := 149; -- amount of items including empty lines:
 -- constant OPTM_SIZE         : natural := 192; -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
@@ -1259,146 +1293,173 @@ menuline(  8, " Drive Settings"        , OPTM_G_SUBMENU);  --1
    menuline( 33, ""                       , OPTM_G_LINE);
 menuline( 34, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Drive settingsw close 1
 menuline( 35, ""                       , OPTM_G_LINE);
-menuline( 36, " Display"               , OPTM_G_HEADLINE);
-menuline( 37, ""                       , OPTM_G_LINE);
-   menuline( 38, " HDMI: %s"              , OPTM_G_SUBMENU); -- 3
-      menuline( 39, " HDMI Settings"         , OPTM_G_HEADLINE);
-      menuline( 40, ""                       , OPTM_G_LINE);
-      menuline( 41, " 720p 50 Hz 16:9"       , OPTM_G_HDMI + OPTM_G_STDSEL);             -- C_MENU_HDMI_16_9_50
-      menuline( 42, " 576p 50 Hz 4:3"        , OPTM_G_HDMI);                             -- C_MENU_HDMI_4_3_50
-      menuline( 43, " 576p 60 Hz 5:4"        , OPTM_G_HDMI);                             -- C_MENU_HDMI_5_4_60 
-      menuline( 44, ""                       , OPTM_G_LINE);
-      menuline( 45, " DVI (no sound)"        , OPTM_G_HDMIDVI + OPTM_G_SINGLESEL);       -- C_MENU_HDMI_DVI
-      menuline( 46, ""                       , OPTM_G_LINE);
-   menuline( 47, " Back to Main Menu"   , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Close 3
-      menuline( 48, " HDMI: %s"              , OPTM_G_SUBMENU);  --4
-         menuline( 49, " HDMI Filter"           , OPTM_G_HEADLINE);
-         menuline( 50, ""                       , OPTM_G_LINE);
-         menuline( 51, " No Filter"             , OPTM_G_FILTER);                            -- C_MENU_FLT_NO_FILTER
-         menuline( 52, " Sharp Bilinear"        , OPTM_G_FILTER);                            -- C_MENU_FLT_SHARP
-         menuline( 53, " Bicubic"               , OPTM_G_FILTER);                            -- C_MENU_FLT_BICUBIC
-         menuline( 54, " Smooth"                , OPTM_G_FILTER);                            -- C_MENU_FLT_SMOOTH
-         menuline( 55, " Lanczos"               , OPTM_G_FILTER + OPTM_G_STDSEL);            -- C_MENU_FLT_LANCZOS
-         menuline( 56, " Scanlines"             , OPTM_G_FILTER);                            -- C_MENU_FLT_SCANLINES
-         menuline( 57, " CRT (S-Video)"         , OPTM_G_FILTER);                            -- C_MENU_FLT_CRT_SVIDEO
-         menuline( 58, " CRT (Composite)"       , OPTM_G_FILTER);                            -- C_MENU_FLT_CRT_COMPOSITE
-         menuline( 59, ""                       , OPTM_G_LINE);
-      menuline( 60, " Back to Main Menu"   , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- HDMI filter close 4
-      menuline( 61, " HDMI: Flicker-free"    , OPTM_G_HDMIFF + OPTM_G_SINGLESEL + OPTM_G_STDSEL);  -- C_MENU_HDMI_FF
-      menuline( 62, " VGA : %s"              , OPTM_G_SUBMENU); --5
-         menuline( 63, " VGA Display Mode"      , OPTM_G_HEADLINE);
-         menuline( 64, ""                       , OPTM_G_LINE);
-         menuline( 65, " Standard"              , OPTM_G_VGA + OPTM_G_STDSEL);                -- C_MENU_VGA_STD   
-         menuline( 66, ""                       , OPTM_G_LINE);
-         menuline( 67, " Retro 15 kHz mode"     , OPTM_G_TEXT);
-         menuline( 68, ""                       , OPTM_G_LINE);
-         menuline( 69, " 15 kHz with HS/VS"     , OPTM_G_VGA);                               -- C_MENU_VGA_15KHZHSVS
-         menuline( 70, " 15 kHz with CSYNC"     , OPTM_G_VGA);                               -- C_MENU_VGA_15KHZCS  
+menuline( 36, " Volume: %s"            , OPTM_G_SUBMENU); --2
+   menuline( 37, " Volume Control"        , OPTM_G_HEADLINE);
+   menuline( 38, ""                       , OPTM_G_LINE);
+   menuline( 39, " 100%"                  , OPTM_G_VOLUME + OPTM_G_STDSEL);          -- C_MENU_VOLUME
+   menuline( 40, "  95%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 41, "  90%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 42, "  85%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 43, "  80%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 44, "  75%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 45, "  70%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 46, "  65%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 47, "  60%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 48, "  55%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 49, "  50%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 50, "  45%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 51, "  40%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 52, "  35%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 53, "  30%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 54, "  25%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 55, "  20%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 56, "  15%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 57, "  10%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 58, "   5%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
+   menuline( 59, "   0%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME   
+   menuline( 60, ""                       , OPTM_G_LINE);      
+menuline( 61, " Back to Volume"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Volume close 2
+menuline( 62, " Slow RAM (A501)"       , OPTM_G_SLOWRAM + OPTM_G_SINGLESEL + OPTM_G_STDSEL);    -- C_MENU_SLOWRAM
+menuline( 63, ""                       , OPTM_G_LINE);      
+menuline( 64, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submenu 3
+   menuline( 65, " Preferences"            , OPTM_G_HEADLINE);   
+   menuline( 66, " Display"               , OPTM_G_SUBMENU);   -- Display submenu 4
+      menuline( 67, " Display"               , OPTM_G_HEADLINE);
+      menuline( 68, ""                       , OPTM_G_LINE);      
+      menuline( 69, " HDMI: %s"              , OPTM_G_SUBMENU); -- 3
+         menuline( 70, " HDMI Settings"         , OPTM_G_HEADLINE);
          menuline( 71, ""                       , OPTM_G_LINE);
-      menuline( 72, " Back to Main Menu", OPTM_G_CLOSE + OPTM_G_SUBMENU); -- VGA Close 5
-      menuline( 73, " Reload Screen Config"  , OPTM_G_SCRRELOAD + OPTM_G_SINGLESEL);
-      menuline( 74, " OSM Scale: %s"         , OPTM_G_SUBMENU); --6
-         menuline( 75, " OSM Scaling"           , OPTM_G_HEADLINE);
-         menuline( 76, ""                       , OPTM_G_LINE);
-         menuline( 77, " 100%"                  , OPTM_G_OSM_MODE );                         -- C_MENU_OSM_SCALING
-         menuline( 78, " 94%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
-         menuline( 79, " 88%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
-         menuline( 80, " 81%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING   
-         menuline( 81, " 75%"                   , OPTM_G_OSM_MODE + OPTM_G_STDSEL);          -- C_MENU_OSM_SCALING
-         menuline( 82, " 69%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
-         menuline( 83, " 63%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
-         menuline( 84, " 56%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
-         menuline( 85, " 50%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
-         menuline( 86, ""                       , OPTM_G_LINE);
-      menuline( 87, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Scale Close 6
-menuline( 88, ""                       , OPTM_G_LINE);
-menuline( 89, " Audio"                 , OPTM_G_HEADLINE);
-   menuline( 90, ""                       , OPTM_G_LINE);
-   menuline( 91, " Volume: %s"            , OPTM_G_SUBMENU); --2
-   menuline( 92, " Volume Control"        , OPTM_G_HEADLINE);
-   menuline( 93, ""                       , OPTM_G_LINE);
-   menuline( 94, " 100%"                  , OPTM_G_VOLUME + OPTM_G_STDSEL);          -- C_MENU_VOLUME
-   menuline( 95, "  95%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline( 96, "  90%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline( 97, "  85%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline( 98, "  80%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline( 99, "  75%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(100, "  70%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(101, "  65%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(102, "  60%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(103, "  55%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(104, "  50%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(105, "  45%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(106, "  40%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(107, "  35%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(108, "  30%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(109, "  25%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(110, "  20%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(111, "  15%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(112, "  10%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(113, "   5%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
-   menuline(114, "   0%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME   
-   menuline(115, ""                       , OPTM_G_LINE);      
-   menuline(116, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Volume close 2
-   menuline(117, " Stereo: %s"            , OPTM_G_SUBMENU); --7
-   menuline(118, " Stereo Mix"            , OPTM_G_HEADLINE);
+         menuline( 72, " 720p 50 Hz 16:9"       , OPTM_G_HDMI + OPTM_G_STDSEL);             -- C_MENU_HDMI_16_9_50
+         menuline( 73, " 576p 50 Hz 4:3"        , OPTM_G_HDMI);                             -- C_MENU_HDMI_4_3_50
+         menuline( 74, " 576p 60 Hz 5:4"        , OPTM_G_HDMI);                             -- C_MENU_HDMI_5_4_60 
+         menuline( 75, ""                       , OPTM_G_LINE);
+         menuline( 76, " DVI (no sound)"        , OPTM_G_HDMIDVI + OPTM_G_SINGLESEL);       -- C_MENU_HDMI_DVI
+         menuline( 77, ""                       , OPTM_G_LINE);
+      menuline( 78, " Back to Display"   , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Display Close 4
+      menuline( 79, " HDMI: %s"              , OPTM_G_SUBMENU);  -- HDMI submenu 5
+         menuline( 80, " HDMI Filter"           , OPTM_G_HEADLINE);
+         menuline( 81, ""                       , OPTM_G_LINE);
+         menuline( 82, " No Filter"             , OPTM_G_FILTER);                            -- C_MENU_FLT_NO_FILTER
+         menuline( 83, " Sharp Bilinear"        , OPTM_G_FILTER);                            -- C_MENU_FLT_SHARP
+         menuline( 84, " Bicubic"               , OPTM_G_FILTER);                            -- C_MENU_FLT_BICUBIC
+         menuline( 85, " Smooth"                , OPTM_G_FILTER);                            -- C_MENU_FLT_SMOOTH
+         menuline( 86, " Lanczos"               , OPTM_G_FILTER + OPTM_G_STDSEL);            -- C_MENU_FLT_LANCZOS
+         menuline( 87, " Scanlines"             , OPTM_G_FILTER);                            -- C_MENU_FLT_SCANLINES
+         menuline( 88, " CRT (S-Video)"         , OPTM_G_FILTER);                            -- C_MENU_FLT_CRT_SVIDEO
+         menuline( 89, " CRT (Composite)"       , OPTM_G_FILTER);                            -- C_MENU_FLT_CRT_COMPOSITE
+         menuline( 90, ""                       , OPTM_G_LINE);
+      menuline( 91, " Back to Display"   , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- HDMI filter close 5
+      menuline( 92, " HDMI: Flicker-free"    , OPTM_G_HDMIFF + OPTM_G_SINGLESEL + OPTM_G_STDSEL);  -- C_MENU_HDMI_FF
+      menuline( 93, " VGA : %s"              , OPTM_G_SUBMENU); -- VGA submenu 6
+         menuline( 94, " VGA Display Mode"      , OPTM_G_HEADLINE);
+         menuline( 95, ""                       , OPTM_G_LINE);
+         menuline( 96, " Standard"              , OPTM_G_VGA + OPTM_G_STDSEL);                -- C_MENU_VGA_STD   
+         menuline( 97, ""                       , OPTM_G_LINE);
+         menuline( 98, " Retro 15 kHz mode"     , OPTM_G_TEXT);
+         menuline( 99, ""                       , OPTM_G_LINE);
+         menuline(100, " 15 kHz with HS/VS"     , OPTM_G_VGA);                               -- C_MENU_VGA_15KHZHSVS
+         menuline(101, " 15 kHz with CSYNC"     , OPTM_G_VGA);                               -- C_MENU_VGA_15KHZCS  
+         menuline(102, ""                       , OPTM_G_LINE);
+      menuline( 103, " Back to Display", OPTM_G_CLOSE + OPTM_G_SUBMENU); -- VGA Close 6
+      menuline( 104, " Reload Screen Config"  , OPTM_G_SCRRELOAD + OPTM_G_SINGLESEL);
+      menuline( 105, " OSM Scale: %s"         , OPTM_G_SUBMENU); -- OSM Scale submenu 7
+         menuline( 106, " OSM Scaling"           , OPTM_G_HEADLINE);
+         menuline( 107, ""                       , OPTM_G_LINE);
+         menuline( 108, " 100%"                  , OPTM_G_OSM_MODE );                         -- C_MENU_OSM_SCALING
+         menuline( 109, " 94%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
+         menuline( 110, " 88%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
+         menuline( 111, " 81%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING   
+         menuline( 112, " 75%"                   , OPTM_G_OSM_MODE + OPTM_G_STDSEL);          -- C_MENU_OSM_SCALING
+         menuline( 113, " 69%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
+         menuline( 114, " 63%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
+         menuline( 115, " 56%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
+         menuline( 116, " 50%"                   , OPTM_G_OSM_MODE);                          -- C_MENU_OSM_SCALING
+         menuline( 117, ""                       , OPTM_G_LINE);
+      menuline( 118, " Back to Display"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Scale Close 7            
    menuline(119, ""                       , OPTM_G_LINE);
-   menuline(120, " Full Stereo"           , OPTM_G_STEREO + OPTM_G_STDSEL);            -- C_MENU_STEREO
-   menuline(121, " Wide Stereo"           , OPTM_G_STEREO);                            -- C_MENU_STEREO
-   menuline(122, " Narrow Stereo"         , OPTM_G_STEREO);                            -- C_MENU_STEREO
-   menuline(123, " Mono"                  , OPTM_G_STEREO);                            -- C_MENU_STEREO
-   menuline(124, ""                       , OPTM_G_LINE);               
-   menuline(125, " Back to Main Menu"  , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Stereo Close 7
-   menuline(126, " A500 Filter"           , OPTM_G_A500FILT + OPTM_G_SINGLESEL + OPTM_G_STDSEL);   -- C_MENU_A500FILT
-   menuline(127, " LED  Filter"           , OPTM_G_LEDFILT + OPTM_G_SINGLESEL  + OPTM_G_STDSEL);   -- C_MENU_LEDFILT
-   menuline(128, ""                       , OPTM_G_LINE);               
-   menuline(129, " Keyboard : %s"         , OPTM_G_SUBMENU); -- 8
-   menuline(130, " Keyboard Layout"       , OPTM_G_HEADLINE);
-   menuline(131, ""                       , OPTM_G_LINE);
-   menuline(132, " Amiga"                 , OPTM_G_KBD);                              -- C_MENU_KBD_AMIGA
-   menuline(133, " MEGA65"                , OPTM_G_KBD + OPTM_G_STDSEL);
-   menuline(134, ""                       , OPTM_G_LINE);   
-menuline(135, " Back to Main Menu"    , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Keyboard close 8
-menuline(136, " OSM Key  : %s"        , OPTM_G_SUBMENU); -- 9
-   menuline(137, " OSM Key"               , OPTM_G_HEADLINE);
-   menuline(138, ""                       , OPTM_G_LINE);
-   menuline(139, " Help"                  , OPTM_G_OSMKEY + OPTM_G_STDSEL);         -- C_MENU_OSMKEY_HELP
-   menuline(140, " F11"                   , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_F11
-   menuline(141, " F13"                   , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_F13
-   menuline(142, " MEGA + Run/Stop"       , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_COMBO
-   menuline(143, ""                       , OPTM_G_LINE);
-menuline(144, " Back to Main Menu" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Key Close 9
-menuline(145, " Slow RAM (A501)"       , OPTM_G_SLOWRAM + OPTM_G_SINGLESEL + OPTM_G_STDSEL);    -- C_MENU_SLOWRAM
-menuline(146, " Preferences"            , OPTM_G_SUBMENU); -- 10
-   menuline(147, " Preferences"            , OPTM_G_HEADLINE);
-   menuline(148, ""                        , OPTM_G_LINE);
-   menuline(149, " RAM Pipeline: HyperRAM" , OPTM_G_RAMPIPE + OPTM_G_STDSEL);
-   menuline(150, " RAM Pipeline: SDRAM"    , OPTM_G_RAMPIPE);
-   menuline(151, ""                        , OPTM_G_LINE);  
-   menuline(152, " CPU: 68000"             , OPTM_G_CPU + OPTM_G_STDSEL);
-   menuline(153, " CPU: 68020"             , OPTM_G_CPU );
-   menuline(154, ""                        , OPTM_G_LINE);   
-   menuline(155, " Chip Set: OCS"          , OPTM_G_CHIPSET + OPTM_G_STDSEL);
-   menuline(156, " Chip Set: ECS"          , OPTM_G_CHIPSET );
-   menuline(157, " Chip Set: AGA"          , OPTM_G_CHIPSET );
-   menuline(158, ""                        , OPTM_G_LINE);      
-   menuline(159, " CHIP RAM: 1.0 MB"       , OPTM_G_MEMCHIP + OPTM_G_STDSEL);
-   menuline(160, " CHIP RAM: 1.5 MB"       , OPTM_G_MEMCHIP );
-   menuline(161, " CHIP RAM: 2.0 MB"       , OPTM_G_MEMCHIP );   
-   menuline(162, ""                        , OPTM_G_LINE);      
-   menuline(163, " SLOW RAM: 0.0 MB"       , OPTM_G_MEMSLOW + OPTM_G_STDSEL);
-   menuline(164, " SLOW RAM: 0.5 MB"       , OPTM_G_MEMSLOW );
-   menuline(165, " SLOW RAM: 1.0 MB"       , OPTM_G_MEMSLOW );   
-   menuline(166, " SLOW RAM: 1.5 MB"       , OPTM_G_MEMSLOW );   
-   menuline(167, ""                        , OPTM_G_LINE);      
-menuline(168, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Key Close 10
-menuline(169, ""                       , OPTM_G_LINE);
-menuline(170, " Help"                  , OPTM_G_HELPME + OPTM_G_HELP);
-menuline(171, " About"                 , OPTM_G_ABOUT  + OPTM_G_HELP);
-menuline(172, ""                       , OPTM_G_LINE);
-menuline(173, " Close Menu"            , OPTM_G_CLOSE);
+   menuline( 120, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Display Close 4
+   menuline( 121, " Audio"                 , OPTM_G_SUBMENU);   -- Audio 8   
+      menuline( 122, " Audio"                 , OPTM_G_HEADLINE);
+      menuline( 123, ""                       , OPTM_G_LINE);
+      menuline(124, " Stereo: %s"            , OPTM_G_SUBMENU); -- Stereo submenu 9
+         menuline(125, ""                       , OPTM_G_LINE);
+         menuline(126, " Full Stereo"           , OPTM_G_STEREO + OPTM_G_STDSEL);            -- C_MENU_STEREO
+         menuline(127, " Wide Stereo"           , OPTM_G_STEREO);                            -- C_MENU_STEREO
+         menuline(128, " Narrow Stereo"         , OPTM_G_STEREO);                            -- C_MENU_STEREO
+         menuline(129, " Mono"                  , OPTM_G_STEREO);                            -- C_MENU_STEREO
+         menuline(130, ""                       , OPTM_G_LINE);               
+      menuline(131, " Back to Stereo"        , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Stereo Close 9
+      menuline(132, " A500 Filter"           , OPTM_G_A500FILT + OPTM_G_SINGLESEL + OPTM_G_STDSEL);   -- C_MENU_A500FILT
+      menuline(133, " LED  Filter"           , OPTM_G_LEDFILT + OPTM_G_SINGLESEL  + OPTM_G_STDSEL);   -- C_MENU_LEDFILT
+      menuline(134, ""                       , OPTM_G_LINE);                                    
+   menuline(135, " Back to Audio"         , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Stereo Close 8
+      menuline(136, ""                       , OPTM_G_LINE);                                    
+   menuline(137, " Back to Audio"         , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Stereo Close 8
+      menuline(138, " Keyboard : %s"         , OPTM_G_SUBMENU); -- Keyboard submenu 10
+         menuline(139, " Keyboard Layout"       , OPTM_G_HEADLINE);
+         menuline(140, " Amiga"                 , OPTM_G_KBD);                              -- C_MENU_KBD_AMIGA
+         menuline(141, " MEGA65"                , OPTM_G_KBD + OPTM_G_STDSEL);
+         menuline(142, ""                       , OPTM_G_LINE);   
+      menuline(143, " Back to Keyboard"      , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Keyboard close 10
+      menuline(144, " OSM Key  : %s"         , OPTM_G_SUBMENU); -- OSM Key submenu 11
+         menuline(145, " OSM Key"               , OPTM_G_HEADLINE);
+         menuline(146, ""                       , OPTM_G_LINE);
+         menuline(147, " Help"                  , OPTM_G_OSMKEY + OPTM_G_STDSEL);         -- C_MENU_OSMKEY_HELP
+         menuline(148, " F11"                   , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_F11
+         menuline(149, " F13"                   , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_F13
+         menuline(150, " MEGA + Run/Stop"       , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_COMBO
+         menuline(151, ""                       , OPTM_G_LINE);
+      menuline(152, " Back to OSM Key"       , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Key Close 11
+      menuline(153, ""                       , OPTM_G_LINE);
+      menuline(154, " Amiga Configuration"   , OPTM_G_HEADLINE);
+      menuline(155, ""                       , OPTM_G_LINE);
+      menuline(156, " Pipeline : %s"      , OPTM_G_SUBMENU); --12
+         menuline(157, " HyperRAM"               , OPTM_G_RAMPIPE + OPTM_G_STDSEL);
+         menuline(158, " SDRAM"                  , OPTM_G_RAMPIPE);
+         menuline(159, ""                        , OPTM_G_LINE);
+      menuline(160, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- RAM Pipeline Close 12
+      menuline(161, " CPU      : %s"       , OPTM_G_SUBMENU); --13
+         menuline(162, " 68000"                  , OPTM_G_CPU + OPTM_G_STDSEL);
+         menuline(163, " 68020"                  , OPTM_G_CPU );
+         menuline(164, ""                        , OPTM_G_LINE);
+      menuline(165, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- CPU Close 13
+      menuline(166, " Chip Set : %s"       , OPTM_G_SUBMENU); --14
+         menuline(167, " OCS"                    , OPTM_G_CHIPSET + OPTM_G_STDSEL);
+         menuline(168, " ECS"                    , OPTM_G_CHIPSET );
+         menuline(169, " AGA"                    , OPTM_G_CHIPSET );
+         menuline(170, ""                        , OPTM_G_LINE);
+      menuline(171, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Chip Set Close 14
+      menuline(172, " CHIP RAM : %s"         , OPTM_G_SUBMENU); --15
+         menuline(173, " 1.0 MB"                  , OPTM_G_MEMCHIP + OPTM_G_STDSEL);
+         menuline(174, " 1.5 MB"                    , OPTM_G_MEMCHIP );
+         menuline(175, " 2.0 MB"                    , OPTM_G_MEMCHIP );   
+         menuline(176, ""                        , OPTM_G_LINE);
+      menuline(177, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- CHIP RAM Close 15
+      menuline(178, " SLOW RAM : %s"        , OPTM_G_SUBMENU); --16
+         menuline(179, " 0.0 MB"               , OPTM_G_MEMSLOW + OPTM_G_STDSEL);
+         menuline(180, " 0.5 MB"               , OPTM_G_MEMSLOW );
+         menuline(181, " 1.0 MB"               , OPTM_G_MEMSLOW );   
+         menuline(182, " 1.5 MB"               , OPTM_G_MEMSLOW );   
+         menuline(183, ""                     , OPTM_G_LINE);
+      menuline(184, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- SLOW RAM Close 16 
+menuline(185, ""                    , OPTM_G_LINE);
+menuline(186, " Back to Main Menu"  , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Preference Close 3
+menuline(187, ""                    , OPTM_G_LINE);
+menuline(188, " Help"               , OPTM_G_HELPME + OPTM_G_HELP);
+menuline(189, " About"              , OPTM_G_ABOUT  + OPTM_G_HELP);
+menuline(190, ""                    , OPTM_G_LINE);
+menuline(191, " Close Menu"         , OPTM_G_CLOSE);
 
--- menuline(145, " Preferences"            , OPTM_G_SUBMENU); -- 10
+
+
+
+
+
+
+-- menuline(149, " RAM Pipeline: HyperRAM" , OPTM_G_RAMPIPE + OPTM_G_STDSEL);
+-- menuline(150, " RAM Pipeline: SDRAM"    , OPTM_G_RAMPIPE);
+
+   -- menuline(145, " Preferences"            , OPTM_G_SUBMENU); -- 10
 --    menuline(146, " Preferences"            , OPTM_G_HEADLINE);
 --    menuline(147, ""                        , OPTM_G_LINE);
 --    menuline(148, " RAM Pipeline : %s"      , OPTM_G_SUBMENU); --11

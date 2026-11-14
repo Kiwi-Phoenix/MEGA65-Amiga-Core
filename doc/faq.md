@@ -5,12 +5,13 @@ page with the details.
 
 ## Startup and settings
 
-### The core stops with an error message at startup
+### The core shows the built-in splash at startup
 
 The core loads the Kickstart ROM from `/amiga/kick.rom` on the SD card and
-cannot start without it. The error appears when no SD card can be mounted or
-the file is missing or unreadable. Put a raw 256 KB (262,144 bytes) dump of
-Kickstart 1.3 there, without byte swapping, on a FAT32 card of at most 32 GB.
+shows its built-in splash if no SD card can be mounted or the file is missing,
+unreadable, or not exactly 256 KB or 512 KB. Put a raw ROM there without byte
+swapping on a FAT32 card of at most 32 GB. A file of the right size is not
+necessarily a valid or uncorrupted ROM.
 See [Kickstart ROM](../README.md#kickstart-rom) and
 [Installation](../README.md#installation).
 

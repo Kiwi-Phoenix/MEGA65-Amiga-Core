@@ -126,12 +126,13 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- ascal: 256 windows = 2 MB, ends x"00FF"
 constant C_HMAP_ADF_DF0       : std_logic_vector(15 downto 0) := x"0100";     -- df0: ADF image pool, 115 windows, ends x"0172"
 constant C_HMAP_ADF_DF0_GUARD : std_logic_vector(15 downto 0) := x"0173";     -- 8 kB guard behind the df0 pool
-constant C_HMAP_ADF_DF1       : std_logic_vector(15 downto 0) := x"0180";     -- df1: ADF image pool, 115 windows, ends x"01F2"
-constant C_HMAP_ADF_DF1_GUARD : std_logic_vector(15 downto 0) := x"01F3";     -- 8 kB guard behind the df1 pool
-constant C_HMAP_ADF_DF2       : std_logic_vector(15 downto 0) := x"0200";     -- df2: ADF image pool, 115 windows, ends x"0272"
-constant C_HMAP_ADF_DF2_GUARD : std_logic_vector(15 downto 0) := x"0273";     -- 8 kB guard behind the df2 pool
+constant C_HMAP_ADF_DF1       : std_logic_vector(15 downto 0) := x"0178";     -- df1: ADF image pool, 115 windows, ends x"01EA"
+constant C_HMAP_ADF_DF1_GUARD : std_logic_vector(15 downto 0) := x"01EB";     -- 8 kB guard behind the df1 pool
+constant C_HMAP_ADF_DF2       : std_logic_vector(15 downto 0) := x"01F0";     -- df2: ADF image pool, 115 windows, ends x"0262"
+constant C_HMAP_ADF_DF2_GUARD : std_logic_vector(15 downto 0) := x"0263";     -- 8 kB guard behind the df2 pool
 
-constant C_HMAP_MACHINE_RAM   : std_logic_vector(15 downto 0) := x"0300";     -- 1 MB: Chip x"0300"-x"033F", Slow x"0340"-x"037F"
+constant C_HMAP_MACHINE_RAM   : std_logic_vector(15 downto 0) := x"0270";     -- 3 MB: Chip x"0270"-x"036F", Slow x"0370"-x"03EF"
+constant C_HMAP_MACHINE_SIZE  : natural := 384;                              -- 2 MB Chip + 1 MB Slow, in 8 kB windows
 constant C_HMAP_TOP_GUARD     : std_logic_vector(15 downto 0) := x"03FF";     -- 8 kB guard at the top of the die: a burst past the
                                                                               -- last region must never wrap around to x"0000"
 
@@ -139,10 +140,10 @@ constant C_HMAP_SIZE          : std_logic_vector(15 downto 0) := x"0400";     --
 
 
 
--- Each drive owns a 128-window (1 MB) slot: 115 windows of image pool, one guard window,
--- and 12 windows of reserved slack. The slack stays inside the owning drive's slot, so a
+-- Each drive owns a 120-window (960 KB) slot: 115 windows of image pool, one guard window,
+-- and four windows of reserved slack. The slack stays inside the owning drive's slot, so a
 -- maintenance probe address beyond the pool can never land in another drive's region.
-constant C_HMAP_ADF_SLOT      : natural := 128;                               -- windows per drive slot
+constant C_HMAP_ADF_SLOT      : natural := 120;                               -- windows per drive slot
 
 -- The three pool bases indexed by Amiga unit, for the generate loops in mega65.vhd
 type hmap_pool_array is array (0 to 2) of std_logic_vector(15 downto 0);
@@ -167,7 +168,7 @@ constant C_ADF_POOL_BYTES     : natural :=
 -- into this device at startup, while the core is still held in reset.
 constant C_DEV_AMIGA_KICK     : std_logic_vector(15 downto 0) := x"0100";
 
--- Chip RAM (512 KB) and Slow RAM (512 KB): reserved, not wired. The QNICE address
+-- Chip RAM (up to 2 MB) and Slow RAM (up to 1 MB): reserved, not wired. The QNICE address
 -- bus cannot reach all 256 spread-out BRAM tiles within the falling-edge half-period
 -- (see doc/developers/architecture.md, section 7.2, No QNICE ports on spread-out
 -- block RAM). Kept here so the IDs are not reused.
@@ -254,22 +255,19 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
 
 -- Automatically loaded ROMs: These ROMs are loaded before the core starts
 --
--- The Amiga 500 cannot work without its Kickstart ROM, therefore it is
--- mandatory: if the file is missing on the SD card, the firmware shows a
--- fatal error (including the file name) and the core does not start.
+-- The core firmware loads Kickstart transactionally in PREP_START, after
+-- staging it in the otherwise idle machine-RAM region. The framework
+-- autoloader must not write the initialized splash ROM directly.
 --
 -- File format: raw 256 KB or 512 KB dump, big-endian (no byte swapping needed).
 -- The 512 KB store mirrors a 256 KB image through the full Kickstart CPU window.
 -- Kickstart 1.3 remains the normal A500 image; ROM capacity is not a userio config bit.
 -- Location on the SD card (FAT32, partition 1): /amiga/kick.rom
 constant KICK_ROM_NAME           : string := "/amiga/kick.rom" & ENDSTR;
-constant KICK_ROM_NAME_START     : std_logic_vector(15 downto 0) := x"0000";
 
-constant C_CRTROMS_AUTO_NUM      : natural := 1;                                       -- Amount of automatically loadable ROMs and carts, maximum is 16
+constant C_CRTROMS_AUTO_NUM      : natural := 0;                                       -- Loaded by core firmware instead
 constant C_CRTROMS_AUTO_NAMES    : string  := KICK_ROM_NAME;
-constant C_CRTROMS_AUTO          : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_AMIGA_KICK,
-                                                         C_CRTROMTYPE_MANDATORY, KICK_ROM_NAME_START,
-                                                         x"EEEE");                     -- Always finish the array using x"EEEE"
+constant C_CRTROMS_AUTO          : crtrom_buf_array := (0 => x"EEEE");
 
 ----------------------------------------------------------------------------------------------------------
 -- Audio filters

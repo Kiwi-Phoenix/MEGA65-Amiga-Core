@@ -1,6 +1,7 @@
 param(
     [string]$VivadoBin = 'C:\AMDDesignTools\2026.1\Vivado\bin',
-    [string]$BuildDirectory = (Join-Path $env:TEMP ('aexp-cpu-' + [guid]::NewGuid()))
+    [string]$BuildDirectory = (Join-Path $env:TEMP ('aexp-cpu-' + [guid]::NewGuid())),
+    [switch]$IncludeSplash
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -9,6 +10,9 @@ Push-Location $BuildDirectory
 try {
     foreach ($name in @('microrom.mem', 'nanorom.mem')) {
         Copy-Item -LiteralPath (Join-Path $repo "CORE\src\RTL\fx68k\$name") -Destination $BuildDirectory
+    }
+    if ($IncludeSplash) {
+        Copy-Item -LiteralPath (Join-Path $repo 'CORE\src\RTL\rom\splash.mem') -Destination $BuildDirectory
     }
     $vhdl = @(
         'CORE\src\RTL\tg68k\TG68K_Pack.vhd',
@@ -38,6 +42,17 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "CPU simulation failed ($top)" }
         if (-not (Select-String -Path "$top.log" -SimpleMatch 'PASS: real fx68k boots' -Quiet)) {
             throw "CPU simulation did not reach PASS ($top)"
+        }
+    }
+    if ($IncludeSplash) {
+        & (Join-Path $VivadoBin 'xvlog.bat') --sv --relax (Join-Path $repo 'CORE\src\tests\splash_cpu_tb.sv')
+        if ($LASTEXITCODE -ne 0) { throw 'Splash CPU analysis failed' }
+        & (Join-Path $VivadoBin 'xelab.bat') --relax splash_cpu_tb -s splash_cpu_tb
+        if ($LASTEXITCODE -ne 0) { throw 'Splash CPU elaboration failed' }
+        & (Join-Path $VivadoBin 'xsim.bat') splash_cpu_tb -runall -log splash_cpu_tb.log *> splash_cpu_tb.console.log
+        if ($LASTEXITCODE -ne 0 -or
+            -not (Select-String -Path splash_cpu_tb.log -SimpleMatch 'PASS: splash reset, overlay, bitmap copy and DMA enable' -Quiet)) {
+            throw "Splash CPU simulation failed; see $BuildDirectory\splash_cpu_tb.log"
         }
     }
     Write-Host "CPU boot regression passed. Simulator outputs: $BuildDirectory"

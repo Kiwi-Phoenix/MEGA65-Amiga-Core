@@ -5,8 +5,8 @@ use ieee.numeric_std.all;
 
 entity ramctrl_hyperram is
     generic (
-        WORD_ADDR_W      : positive := 19;
-        G_BASE_ADDRESS   : std_logic_vector(31 downto 0) := x"00300000";
+        WORD_ADDR_W      : positive := 21;
+        G_BASE_ADDRESS   : std_logic_vector(31 downto 0) := x"00270000";
         WRITE_FIFO_DEPTH : positive := 32;
         READ_FIFO_DEPTH  : positive := 32
     );

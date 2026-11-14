@@ -47,6 +47,8 @@ begin
         generic map (
              MEMORY_SIZE            => MEMORY_SIZE_BITS
             ,MEMORY_PRIMITIVE       => "auto"
+            ,MEMORY_INIT_FILE       => "splash.mem"
+            ,USE_MEM_INIT           => 1
             ,CLOCKING_MODE          => "independent_clock"
             ,WAKEUP_TIME            => "disable_sleep"
             ,AUTO_SLEEP_TIME        => 0

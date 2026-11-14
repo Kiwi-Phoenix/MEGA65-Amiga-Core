@@ -19,6 +19,11 @@ OPTM_CLOSE      .EQU 0x00FF                     ; menu item: close (sub)menu
 OPTM_HEADLINE   .EQU 0x1000                     ; AND mask: headline/title itm
 OPTM_SUBMENU    .EQU 0x4000                     ; AND mask: submenu start/stop
 OPTM_SINGLESEL  .EQU 0x8000                     ; AND mask: single select item
+OPTM_MAXSUB     .EQU 32                         ; M2M-UPSTREAM nested-submenus
+OPTM_MAXNEST    .EQU 8                          ; 31 submenus, 8 levels
+
+; Submenu labels with %s still use the standard options.asm summary: a parent
+; must have a selected group before any child marker, or use SUBMENU_SUMMARY.
 
 ; ----------------------------------------------------------------------------
 ; Option Menu key codes (to be returned by the function in OPTM_FP_GETKEY)
@@ -48,7 +53,7 @@ OPTM_STR_SPACE  .ASCII_W " "
 
 OPTM_F_MENUSUB  .ASCII_P "menu.asm: One or more submenu is not\n"
                 .ASCII_P "specified correctly:\n"
-                .ASCII_W "Missing submenu-end-flag.\n"
+                .ASCII_W "Unbalanced or too many nested submenus.\n"
 OPTM_F_F2M      .ASCII_P "menu.asm: _OPTM_R_F2M:\n"
                 .ASCII_P "Corrupt memory layout: Flat coordinate is\n"
                 .ASCII_W "larger than menu size.\n"
@@ -767,9 +772,7 @@ _OPTM_RUN_5A    CMP     OPTM_KEY_CLOSE, R8      ; key: close?
 _OPTM_RUN_5B    MOVE    R2, R8                  ; return selected item
                 RBRA    _OPTM_RUN_RET, 1
 
-                ; One menu level up (i.e. as long as we only have one submenu
-                ; level this means: back to main menu) - or - close menu if
-                ; we are already in the main menu
+                ; One menu level up, or close if already in the main menu.
 _OPTM_RUN_5C    CMP     OPTM_KEY_MENUUP, R8     ; key: menu up?
                 RBRA    _OPTM_RUN_6A, !Z        ; no: check other key
                 MOVE    OPTM_MENULEVEL, R7      ; already at main menu level?
@@ -1046,40 +1049,47 @@ _OPTM_RUN_SM    MOVE    OPTM_MENULEVEL, R9
                 MOVE    @R8, R8
                 AND     0x7FFF, R8              ; R8: (sub)menu number
 
-                ; Are we entering or leaving a (sub)menu?
+                ; M2M-UPSTREAM nested-submenus: close returns to the parent.
                 MOVE    @R6, R7                 ; R7: selected group item
-                AND     OPTM_CLOSE, R7          ; leave submenu?
-                RBRA    _OPTM_RUN_SM_1, Z       ; no: enter submenu
+                AND     0x00FF, R7
+                CMP     OPTM_CLOSE, R7
+                RBRA    _OPTM_RUN_SM_1, !Z
 
-                ; Leave submenu
-_OPTM_RUN_SM_L  MOVE    0, @R9                  ; 0=main menu
-                MOVE    OPTM_MAINSEL, R8
-                MOVE    @R8, R2                 ; restore main menu selection
+_OPTM_RUN_SM_L  MOVE    @R9, R8                 ; submenu being left
+                MOVE    OPTM_PARENTS, R7
+                ADD     R8, R7
+                MOVE    @R7, @R9                ; return to parent
+                XOR     R2, R2                  ; find this submenu label
+                MOVE    SP, R7
+                ADD     3, R7
+                MOVE    R1, R6
+_OPTM_RUN_SM_LF MOVE    @R7++, R5
+                AND     0x7FFF, R5
+                CMP     R5, R8
+                RBRA    _OPTM_RUN_SM_LN, !Z
+                MOVE    @R6, R5
+                AND     OPTM_SUBMENU, R5
+                RBRA    _OPTM_RUN_SM_LN, Z
+                MOVE    @R6, R5
+                AND     0x00FF, R5
+                CMP     OPTM_CLOSE, R5
+                RBRA    _OPTM_RUN_SM_4, !Z
+_OPTM_RUN_SM_LN ADD     1, R6
+                ADD     1, R2
+                CMP     R0, R2
+                RBRA    _OPTM_RUN_SM_LF, !Z
+                XOR     R2, R2
                 RBRA    _OPTM_RUN_SM_4, 1       ; execute level change
 
-                ; Enter submenu
+                ; Enter; OPTM_RUN normalizes to a visible selectable item.
 _OPTM_RUN_SM_1  MOVE    R8, @R9                 ; R8: submenu number
-                MOVE    OPTM_MAINSEL, R8        ; remember main menu selection
+                MOVE    OPTM_MAINSEL, R8
                 MOVE    R2, @R8
-
-                ; Calculate the menu item that will be selected
-_OPTM_RUN_SM_2  ADD     1, R2                   ; next item
-                CMP     R0, R2                  ; error condition?
-                RBRA    _OPTM_RUN_SM_3, Z       ; yes
-                ADD     1, R6                   ; no error
-                MOVE    @R6, R7
-                AND     0x00FF, R7              ; selectable item?
-                RBRA    _OPTM_RUN_SM_2, Z       ; no: continue to search
-                MOVE    R2, R8                  ; M2M-UPSTREAM osm-deps: honor
-                RSUB    OPTM_DEP_OK, 1          ; dependency visibility - keep
-                RBRA    _OPTM_RUN_SM_2, !C      ; searching past a hidden line
+                ADD     1, R2
+                CMP     R0, R2
+                RBRA    _OPTM_RUN_SM_4, !Z
+                XOR     R2, R2
                 RBRA    _OPTM_RUN_SM_4, 1
-
-                ; Fatal: No selectable menu item found
-_OPTM_RUN_SM_3  MOVE    OPTM_CLBK_FATAL, R7
-                MOVE    OPTM_F_NOSEL, R8
-                XOR     R9, R9
-                RBRA    _OPTM_CALL, 1           ; RBRA because of fatal
 
                 ; Execute the (sub)menu level change
 _OPTM_RUN_SM_4  ADD     R0, SP                  ; restore SP / free memory
@@ -1336,19 +1346,8 @@ _OPTM_CALL      MOVE    R7, @--SP               ; save R7 for usage & restore
                 MOVE    @SP++, R7               ; restore R7
                 RET
 
-; Create an array that represents the menu structure: The lower 15-bits (i.e.
-; bits 0..14) of each item in the array is a number and represents one menu
-; item. A zero represents that this item is located on the main menu level and
-; any integer value represents that this item is located in a certain submenu
-; (counting from one).
-;
-; The highest bit (bit 15) is 1, when the entry is shown in the current menu
-; level indicated by OPTM_MENULEVEL, otherwise it is 0. There is a special
-; case around the very first entry of a sub-menu structure: If we are in the
-; main menu (OPTM_MENULEVEL is 0) then we treat the very first entry of the
-; sub-menu structure as the "headline"/"label" of the sub-menu, i.e. it needs
-; to be shown in the menu menu (bit 15 is 1). If we are within a sub-menu,
-; then this very first line is being ignored (bit 15 is 0).
+; M2M-UPSTREAM nested-submenus: each line receives its owning submenu ID.
+; Opening labels are visible in their parent; close lines in their own level.
 ;
 ; Input:
 ;   R8: pointer to a memory region that is as large as all items together
@@ -1366,33 +1365,44 @@ _OPTM_STRUCT    INCRB
                 MOVE    @R2, R2
                 XOR     R3, R3                  ; R3: current main/submen id
                 MOVE    1, R4                   ; R4: next submen id
-                XOR     R5, R5                  ; R5: submenu region flag
+                MOVE    OPTM_SSTACK, R5         ; R5: nesting stack pointer
+                MOVE    OPTM_PARENTS, R6
+                MOVE    0, @R6
 
                 MOVE    R1, @R0++               ; 1st element = size
 
 _OPTM_STRUCT_1  MOVE    @R2++, R6               ; R6: next menu group item
-                AND     OPTM_SUBMENU, R6        ; check for submenu marker
-                RBRA    _OPTM_STRUCT_3, Z       ; jump, if no submenu marker
-
-                CMP     1, R5                   ; are we already in a region?
-                RBRA    _OPTM_STRUCT_2, Z       ; yes: jump
-                MOVE    1, R5                   ; no: set region flag
-                MOVE    R4, R3                  ; current submen id = next..
-                ADD     1, R4                   ; ..submen id and inc. next
-                RBRA    _OPTM_STRUCT_3, 1       ; continue with storing
+                MOVE    R6, R7
+                AND     OPTM_SUBMENU, R7
+                RBRA    _OPTM_STRUCT_3, Z
+                AND     0x00FF, R6
+                CMP     OPTM_CLOSE, R6
+                RBRA    _OPTM_STRUCT_2, Z
+                CMP     OPTM_SSTACKE, R5
+                RBRA    _OPTM_STRUCT_F, Z
+                CMP     OPTM_MAXSUB, R4
+                RBRA    _OPTM_STRUCT_F, Z
+                MOVE    R3, @R5++
+                MOVE    OPTM_PARENTS, R7
+                ADD     R4, R7
+                MOVE    R3, @R7
+                MOVE    R4, R3
+                ADD     1, R4
+                RBRA    _OPTM_STRUCT_3, 1
 
 _OPTM_STRUCT_2  MOVE    R3, @R0++               ; store item in struct array
-                XOR     R5, R5                  ; clear region flag
-                XOR     R3, R3                  ; current id = main menu
+                CMP     OPTM_SSTACK, R5
+                RBRA    _OPTM_STRUCT_F, Z
+                MOVE    @--R5, R3
                 RBRA    _OPTM_STRUCT_4, 1       ; continue with next iteration
 
 _OPTM_STRUCT_3  MOVE    R3, @R0++               ; store item in struct array
 _OPTM_STRUCT_4  SUB     1, R1                   ; more menu items?
                 RBRA    _OPTM_STRUCT_1, !Z      ; yes: loop
 
-                CMP     1, R5                   ; no: region cntr still actve?
-                RBRA    _OPTM_STRUCT_C, !Z      ; no: all good: continue
-                MOVE    OPTM_CLBK_FATAL, R7     ; yes: fatal
+                CMP     OPTM_SSTACK, R5
+                RBRA    _OPTM_STRUCT_C, Z
+_OPTM_STRUCT_F  MOVE    OPTM_CLBK_FATAL, R7
                 MOVE    OPTM_F_MENUSUB, R8
                 XOR     R9, R9
                 RBRA    _OPTM_CALL, 1           ; RBRA because of fatal
@@ -1400,75 +1410,44 @@ _OPTM_STRUCT_4  SUB     1, R1                   ; more menu items?
 _OPTM_STRUCT_C  MOVE    R9, R0                  ; R0: size of menu (#items)
                 MOVE    R8, R1                  ; R1: current array entry
                 ADD     1, R1                   ; skip size information
+                MOVE    OPTM_DATA, R2
+                MOVE    @R2, R2
+                ADD     OPTM_IR_GROUPS, R2
+                MOVE    @R2, R2
                 MOVE    OPTM_MENULEVEL, R3      ; R3: current menu level
                 MOVE    @R3, R3
                 XOR     R7, R7                  ; R7: count active menu items
 
-_OPTM_STRUCT_5  CMP     R3, @R1                 ; are we in the curr. men. lvl
-                RBRA    _OPTM_STRUCT_7, Z       ; yes: set to 1 and next entry
-_OPTM_STRUCT_6  AND     0x7FFF, @R1++           ; no: highest bit = 0 and next
-                RBRA    _OPTM_STRUCT_8, 1
-_OPTM_STRUCT_7  OR      0x8000, @R1++           ; active itm: highest bit to 1
-                ADD     1, R7                   ; one more active item
-_OPTM_STRUCT_8  SUB     1, R0                   ; more entries?
-                RBRA    _OPTM_STRUCT_5, !Z      ; yes: iterate
-
-                MOVE    R9, R4                  ; R4: preserve overall amount
-                MOVE    R7, R9                  ; return amount of active itms
-
-                ; Correct for the special case described above: In the case
-                ; that we are in main menu, the first item is part of the
-                ; list and otherwise it is not.
-                XOR     R1, R1                  ; R1: last menu number
-                MOVE    1, R5                   ; R5: first occurance flag
-                MOVE    R8, R7                  ; R7: ptr. to curr. itm in lst
-                ADD     1, R7                   ; skip size info
-_OPTM_STRUCT_9  MOVE    @R7, R6
+_OPTM_STRUCT_5  MOVE    @R1, R4
+                AND     0x7FFF, R4
+                MOVE    @R2++, R6
+                MOVE    R6, R5
+                AND     OPTM_SUBMENU, R5
+                RBRA    _OPTM_STRUCT_6, Z
                 AND     0x00FF, R6
-                CMP     R1, R6                  ; last menu number changed?
-                RBRA    _OPTM_STRUCT_10, Z      ; no
-                MOVE    R6, R1                  ; yes: store this num as last
-                MOVE    1, R5                   ; set first occurance flag
+                CMP     OPTM_CLOSE, R6
+                RBRA    _OPTM_STRUCT_6, Z
+                MOVE    OPTM_PARENTS, R5
+                ADD     R4, R5
+                CMP     @R5, R3
+                RBRA    _OPTM_STRUCT_7, Z
+                RBRA    _OPTM_STRUCT_8, 1
+_OPTM_STRUCT_6  CMP     R4, R3
+                RBRA    _OPTM_STRUCT_7, Z
+_OPTM_STRUCT_8  AND     0x7FFF, @R1++
+                RBRA    _OPTM_STRUCT_9, 1
+_OPTM_STRUCT_7  OR      0x8000, @R1++
+                ADD     1, R7
+_OPTM_STRUCT_9  SUB     1, R0
+                RBRA    _OPTM_STRUCT_5, !Z
 
-_OPTM_STRUCT_10 MOVE    @R7, R6
-                AND     0x8000, R6              ; part of current list?
-                RBRA    _OPTM_STRUCT_11, !Z     ; yes
-
-                CMP     0, R3                   ; are we in the main menu?
-                RBRA    _OPTM_STRUCT_12, !Z     ; no
-                CMP     1, R5                   ; yes: and is it first ocurr.?
-                RBRA    _OPTM_STRUCT_12, !Z     ; no
-                XOR     R5, R5                  ; yes: delete flag and..
-                OR      0x8000, @R7             ; ..make it part of the list
-                ADD     1, R9                   ; one more active item
-                RBRA    _OPTM_STRUCT_12, 1
-
-_OPTM_STRUCT_11 CMP     0, R3                   ; are we in the main menu?
-                RBRA    _OPTM_STRUCT_12, Z      ; yes: move on
-                CMP     1, R5                   ; no: and is it first ocurr.?
-                RBRA    _OPTM_STRUCT_12, !Z     ; no
-                XOR     R5, R5                  ; yes: delete flag and..
-                AND     0x7FFF, @R7             ; ..remove it from the list
-                SUB     1, R9                   ; one less active item         
-
-_OPTM_STRUCT_12 ADD     1, R7                   ; next list element
-                SUB     1, R4                   ; one less item to process
-                RBRA    _OPTM_STRUCT_9, !Z
+                MOVE    R7, R9
 
                 ; M2M-UPSTREAM osm-deps
                 ; Third pass: hide every line whose menu dependency is not
                 ; satisfied (see optm_deps.asm).
                 ;
-                ; This has to be a separate pass that runs after the
-                ; special-case correction above - folding the test into
-                ; _OPTM_STRUCT_5..8 silently does nothing on the main menu
-                ; level. Reason: the correction re-sets bit 15 on the first
-                ; not-shown entry of a region (_OPTM_STRUCT_10), and on the
-                ; main-menu level (R3 = 0) _OPTM_STRUCT_11 returns without ever
-                ; clearing the first-occurrence flag R5, so R5 stays 1 across
-                ; main-menu lines and a line hidden earlier would be made
-                ; visible again plus counted into R9. Clearing bit 15 here is
-                ; safe because nothing after this point re-derives it.
+                ; Apply dependencies after determining level visibility.
                 ;
                 ; When config.vhd does not support the feature, OPTM_IR_DEPS is
                 ; 0 and the whole pass is skipped, so this is a no-op for every

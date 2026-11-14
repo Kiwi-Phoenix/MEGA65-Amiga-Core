@@ -97,8 +97,9 @@ Operating-system hints for the `bash` tool chain:
 5. **Deploy and run.** Copy the `*.cor` to the MEGA65 (or, with a JTAG
     adaptor, flash the `*.bit` directly with `m65 -q mega65_r3.bit`) and
     follow the [installation steps](../README.md#installation) in the main
-    README. Remember that the Kickstart ROM at `/amiga/kick.rom` is
-    mandatory — without it the core stops at an error screen.
+    README. Without a readable Kickstart ROM at `/amiga/kick.rom`, the core
+    displays the built-in splash instead of starting Amiga software. See
+    [splash ROM generation](developers/splash-rom.md) for customizing it.
 
 ### Build all boards in batch mode
 

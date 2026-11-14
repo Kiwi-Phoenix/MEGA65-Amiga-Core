@@ -62,6 +62,9 @@ awk '/constant OPTM_G_/ && !/16#/ {gsub("OPTM_G_", "AEXP_OPTM_G_"); gsub(";", ""
 # exactly: a loose /constant C_DEV_AMIGA_ADF/ would emit the same symbol three times
 # and the assembler would fail on the duplicate.
 awk '/constant C_DEV_AMIGA_ADF[0-2] / {name=$2; sub(/^C_DEV_AMIGA_/, "", name); gsub(/.*x"/, ""); gsub(/".*/, ""); printf("%-31s .EQU 0x%s\n", "AEXP_DEV_" name, $0)}' ../vhdl/globals.vhd >> osm_const.asm
+awk '/constant C_DEV_AMIGA_KICK / {sub(/--.*/, ""); gsub(/.*x"/, ""); gsub(/".*/, ""); printf("%-31s .EQU 0x%s\n", "AEXP_DEV_KICK", $0)}
+     /constant C_HMAP_MACHINE_RAM / {sub(/--.*/, ""); gsub(/.*x"/, ""); gsub(/".*/, ""); printf("%-31s .EQU 0x%s\n", "AEXP_HMAP_MACHINE_RAM", $0)}
+     /constant KICK_ROM_NAME / {split($0, a, "\""); printf("%-31s .ASCII_W \"%s\"\n", "AEXP_KICK_NAME", a[2])}' ../vhdl/globals.vhd >> osm_const.asm
 
 ##############################################################################
 # M2M framework: Generate globals.asm

@@ -276,6 +276,7 @@ _PREP_LI_DUPE   MOVE    1, R8                   ; error: already in a drive
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
 PREP_START      INCRB
+                RSUB    LOAD_KICK_TRANSACTION, 1
 
                 ; Apply the saved HDMI Filter selection. At this point the
                 ; framework has already loaded its own default into the
@@ -296,10 +297,17 @@ PREP_START      INCRB
                 ; un-resets so the first frame is already positioned.
                 RSUB    LOAD_SCREEN_OFFSETS, 1
 
+                ; RP_SYSTEM_START has already released its reset. Keep the
+                ; Amiga gated until the ROM and startup configuration are ready.
+                MOVE    1, R8
+                MOVE    10, R9
+                RSUB    _LSO_CFDW, 1
                 XOR     R8, R8
                 XOR     R9, R9
                 DECRB
                 RET
+
+#include "kick_loader.asm"
 
 ; OSM_SEL_POST callback function:
 ;

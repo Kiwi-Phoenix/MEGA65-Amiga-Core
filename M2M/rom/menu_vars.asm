@@ -18,6 +18,11 @@ OPTM_MENULEVEL  .BLOCK 1
 ; selected menu item in main menu before diving into a submenu
 OPTM_MAINSEL    .BLOCK 1
 
+; M2M-UPSTREAM nested-submenus: parent IDs and the nesting stack.
+OPTM_PARENTS    .BLOCK OPTM_MAXSUB
+OPTM_SSTACK     .BLOCK OPTM_MAXNEST
+OPTM_SSTACKE    .BLOCK 1
+
 ; currently selected menu item (real-time)
 OPTM_CUR_SEL    .BLOCK 1
 

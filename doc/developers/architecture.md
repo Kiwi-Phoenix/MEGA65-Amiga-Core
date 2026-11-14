@@ -53,24 +53,37 @@ The current port uses HyperRAM for machine RAM, with a shared write-through
 cache. Kickstart remains in an XPM memory on the FPGA. The previous all-BRAM
 machine-RAM implementation has been removed from the active RAM wrapper.
 
-| Memory | Size | CPU address | Notes |
+| Memory | Backing capacity | CPU address at maximum size | Notes |
 |---|---|---|---|
-| Chip RAM | 512 KB | `$000000-$07FFFF` | HyperRAM, shared by CPU and the custom chips |
-| Slow RAM | 512 KB | `$C00000-$C7FFFF` | HyperRAM, the A501 trapdoor expansion; can be switched off in the menu |
-| Kickstart ROM | 512 KB store | `$F80000-$FFFFFF` | FPGA XPM memory, loaded from the SD card at startup; 256 KB images mirror |
+| Chip RAM | 2 MB | `$000000-$1FFFFF` | HyperRAM, shared by CPU and the custom chips |
+| Slow RAM | 1 MB | `$C00000-$CFFFFF` | HyperRAM, separate from Chip RAM |
+| Kickstart ROM | 512 KB store | `$F80000-$FFFFFF` | FPGA XPM memory with built-in splash; SD images override it, and 256 KB images mirror |
+
+These are backing limits, not the current boot configuration. `amiga_config`
+still selects 512 KB Chip + 512 KB Slow (or no Slow RAM via the existing A501
+toggle). Wiring the new OSM size selections through configuration/cold reset
+is a separate step. A fully usable 2 MB Chip configuration also needs the
+appropriate ECS Agnus configuration; expanding the backing does not enable ECS.
+Slow RAM encoding `SS=11` (1.5 MB) exceeds this backend and must not be offered.
 
 Nothing uses SDRAM. The R3 board has none, and the SDRAM of R4 and later is
 left unused so that all boards run the same design.
 
-The Kickstart ROM is not part of the core. The QNICE firmware loads it from
-`/amiga/kick.rom` on the SD card while the core is held in reset. It is a
-mandatory file (`C_CRTROMTYPE_MANDATORY` in `CORE/vhdl/globals.vhd`): if it is
-missing, the firmware shows a fatal error naming the file and the core never
-starts. The file is a raw 256 KB or 512 KB dump, big-endian, exactly as read
+The copyrighted Kickstart ROM is not part of the core. The ROM XPM is
+initialized with an original splash program. The QNICE firmware stages
+`/amiga/kick.rom` in machine HyperRAM while the Amiga is held in reset and
+copies it into the ROM store only after a complete read. Missing, unreadable,
+and incorrectly sized files leave the splash intact. Length validation does
+not identify corruption within an otherwise correctly sized file. The file is
+a raw 256 KB or 512 KB dump, big-endian, exactly as read
 from the ROM chip. Kickstart 1.3 is normally 256 KB. The store uses both halves
 when QNICE loads bytes above offset `$3FFFF`; reloading a 256 KB image restores
 the `$F8`/`$FC` mirror. ROM capacity is not a setting in `amiga_config`:
 its `0xF5` payload `0x04` specifies 512 KB Chip + 512 KB Slow RAM, not ROM size.
+Framework autoload is disabled for this ROM; `PREP_START` owns the transaction.
+CFD word 10 bit 0 holds the Amiga in reset until `PREP_START` has finished,
+because `RP_SYSTEM_START` releases the framework reset before that callback.
+See [splash ROM generation](splash-rom.md) for the image and XPM file workflow.
 
 Floppy disks come in two flavours. Up to three Amiga drive units (`df0:`,
 `df1:`, `df2:`) can each be a simulated drive that mounts an `.adf` disk image
@@ -138,13 +151,15 @@ A few interfaces carry almost all of the traffic between these layers.
 the machine, from the CPU and from the custom chips' DMA alike, goes through
 one SRAM-style port of Minimig (`ram_addr[22:1]` plus byte enables). Minimig's
 `minimig_sram_bridge.v` maps the CPU address space onto banks of that port:
-Chip RAM is at `ram_addr[22:19] = "0000"`, Slow RAM at `"1000"` and the
+Chip RAM occupies banks `ram_addr[22:19] = 0..3`, Slow RAM banks `8..9` and the
 Kickstart at `"1111"`. These are banked addresses, not CPU byte addresses.
 The bankmapper remains independent of the memory backend.
 `CORE/src/RTL/vhdl/amiga_ram_xpm.vhd` translates Chip and Slow RAM into one
-19-bit word-address aperture: bit 18 selects Slow RAM and bits 17..0 select a
-word within either 512 KB bank. The shared cache tags include the bank bit,
-so equal offsets in Chip and Slow RAM do not alias. Avalon addresses count
+21-bit word-address aperture: Chip occupies word offsets `$000000-$0FFFFF`,
+Slow `$100000-$17FFFF`. All Chip address bits 20..1 and Slow bits 19..1 survive
+the translation. The shared cache tags include the upper address bits,
+so equal offsets in different banks do not alias. The cache's data capacity
+is unchanged (256 KB); only its tags and the CDC addresses grow. Avalon addresses count
 16-bit words; the controller adds the base without shifting it again.
 Even-address bytes use data bits 15..8 and byte enable 1; odd-address bytes
 use bits 7..0 and byte enable 0.
@@ -354,17 +369,21 @@ The HyperRAM is 8 MB, addressed in 8 KB windows:
 | Windows | Bytes | Owner |
 |---|---|---|
 | `0x000-0x0FF` | 0-2 MB | Framework (`C_HMAP_M2M`), ascal frame buffer |
-| `0x100-0x17F` | 2-3 MB | `df0:` slot: image pool, one guard window, spare |
-| `0x180-0x1FF` | 3-4 MB | `df1:` slot |
-| `0x200-0x27F` | 4-5 MB | `df2:` slot |
-| `0x280-0x2FF` | 5-6 MB | unused |
-| `0x300-0x33F` | 6-6.5 MB | 512 KB Chip RAM, Avalon words `$300000-$33FFFF` |
-| `0x340-0x37F` | 6.5-7 MB | 512 KB Slow RAM, Avalon words `$340000-$37FFFF` |
-| `0x380-0x3FE` | 7-8 MB | unused, including machine-RAM overreach guard space |
+| `0x100-0x177` | `$200000-$2EFFFF` | `df0:` slot: image pool, one guard window, spare |
+| `0x178-0x1EF` | `$2F0000-$3DFFFF` | `df1:` slot |
+| `0x1F0-0x267` | `$3E0000-$4CFFFF` | `df2:` slot |
+| `0x268-0x26F` | `$4D0000-$4DFFFF` | unused |
+| `0x270-0x36F` | `$4E0000-$6DFFFF` | 2 MB Chip RAM, Avalon words `$270000-$36FFFF` |
+| `0x370-0x3EF` | `$6E0000-$7DFFFF` | 1 MB Slow RAM, Avalon words `$370000-$3EFFFF` |
+| `0x3F0-0x3FE` | `$7E0000-$7FDFFF` | unused, including machine-RAM overreach guard space |
 | `0x3FF` | last 8 KB | top guard, so that a burst past the last region cannot wrap to 0 |
 
-Each image pool holds the largest accepted ADF (166 tracks) and is followed by
-an empty guard window, because the shared HyperRAM infrastructure (the read
+Each 120-window (960 KB) drive slot retains its 115-window image pool, one
+empty guard window and four spare windows. Only unused slot slack was reclaimed
+to fit the 3 MB machine region. Both the mount wrappers and track engine take
+their relocated bases from `globals.vhd`; firmware accesses the same QNICE
+devices as before. Each pool still holds the largest accepted ADF (166 tracks).
+The guards are needed because the shared HyperRAM infrastructure (the read
 cache's prefetch, the HyperRAM errata fix) can reach a few words beyond the
 address a client asked for. `mega65.vhd` checks the ordering of the regions at
 elaboration time. Keep ascal's triple buffering off (`qnice_ascal_triplebuf_o`
@@ -388,11 +407,15 @@ Use `-VivadoBin` for a different Vivado installation and `-BuildDirectory`
 to choose where simulator outputs go (the default is a unique temporary
 directory). The test uses the real XPM ROM, asynchronous AXI FIFOs, RAM
 controller, cache and outer arbiter, in both cached and bypass modes. It
-checks bank boundaries and isolation, byte writes, held requests, continuous
+checks all six 512 KB banks (first/last words), every address bit, isolation,
+upper-bank byte writes, held requests, continuous
 DMA reads, delayed/gapped responses, competing floppy traffic, saturated
 command FIFO writes, local reset with an outstanding read, queued SysBase
 clearing, and 256/512 KB ROM mapping. Both runs must reach
-`PASS: HyperRAM mapping`.
+`PASS: HyperRAM mapping`. A third test exercises the real Gary decoder,
+bankmapper and SRAM bridge for all four Chip size encodings, Slow sizes
+0/512 KB/1 MB, CPU and DMA addresses, smaller-memory mirroring and ROM overlay.
+It must reach `PASS: real Gary/bankmapper/SRAM bridge`.
 
 The synthesizable filenames and project source lists are unchanged. After
 simulation, rebuild the active Vivado project and inspect utilization and

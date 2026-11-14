@@ -37,8 +37,9 @@ architecture test of hyperram_memory_tb is
     signal floppy_wait, floppy_valid : std_logic;
     signal floppy_dout : std_logic_vector(15 downto 0);
     signal block_hr : std_logic := '0';
+    signal chip_end_written, slow_end_written : boolean := false;
     signal write_count, read_count, floppy_count : natural := 0;
-    constant C_BASE : natural := 16#300000#;
+    constant C_BASE : natural := to_integer(unsigned(C_HMAP_MACHINE_RAM)) * 4096;
 begin
     clk <= not clk after 17.621 ns;
     hr_clk <= not hr_clk after 5 ns;
@@ -84,7 +85,7 @@ begin
         );
 
     memory_model : process(hr_clk)
-        type memory_t is array(0 to 524287) of std_logic_vector(15 downto 0);
+        type memory_t is array(0 to 3 * 1024 * 1024 / 2 - 1) of std_logic_vector(15 downto 0);
         variable memory : memory_t := (others => x"0000");
         variable left_words : natural := 0;
         variable response_addr : natural := 0;
@@ -113,6 +114,8 @@ begin
                     index := to_integer(unsigned(av_address));
                     assert index >= C_BASE and index < C_BASE + memory'length
                         report "Machine write outside reserved aperture" severity failure;
+                    if index = C_BASE + 16#0FFFFF# then chip_end_written <= true; end if;
+                    if index = C_BASE + 16#17FFFF# then slow_end_written <= true; end if;
                     index := index - C_BASE;
                     if av_be(0) = '1' then memory(index)(7 downto 0) := av_din(7 downto 0); end if;
                     if av_be(1) = '1' then memory(index)(15 downto 8) := av_din(15 downto 8); end if;
@@ -290,6 +293,58 @@ begin
         read_word(16#000004#, x"0000"); read_word(16#000006#, x"0000");
         read_word(16#400000#, x"AB55");
 
+        -- Every 512 KB bank must retain its own first/last words, including across eviction.
+        for bank in 0 to 5 loop
+            if bank < 4 then
+                write_word(bank * 16#80000#, std_logic_vector(to_unsigned(16#1000# + bank, 16)));
+                write_word(bank * 16#80000# + 16#7FFFE#, std_logic_vector(to_unsigned(16#2000# + bank, 16)));
+            else
+                write_word(16#400000# + (bank - 4) * 16#80000#, std_logic_vector(to_unsigned(16#1000# + bank, 16)));
+                write_word(16#400000# + (bank - 4) * 16#80000# + 16#7FFFE#, std_logic_vector(to_unsigned(16#2000# + bank, 16)));
+            end if;
+        end loop;
+        wait for 10 us;
+        assert chip_end_written and slow_end_written
+            report "Machine RAM did not reach both the 2 MB Chip and 1 MB Slow endpoints" severity failure;
+        local_reset <= '1'; tick; local_reset <= '0';
+        wait for 200 us;
+        for bank in 0 to 5 loop
+            if bank < 4 then
+                read_word(bank * 16#80000#, std_logic_vector(to_unsigned(16#1000# + bank, 16)));
+                read_word(bank * 16#80000# + 16#7FFFE#, std_logic_vector(to_unsigned(16#2000# + bank, 16)));
+            else
+                read_word(16#400000# + (bank - 4) * 16#80000#, std_logic_vector(to_unsigned(16#1000# + bank, 16)));
+                read_word(16#400000# + (bank - 4) * 16#80000# + 16#7FFFE#, std_logic_vector(to_unsigned(16#2000# + bank, 16)));
+            end if;
+        end loop;
+        -- Exercise every word-address bit and distinguish the upper Chip and Slow byte lanes.
+        for bit_index in 1 to 20 loop
+            write_word(2**bit_index, std_logic_vector(to_unsigned(16#3000# + bit_index, 16)));
+        end loop;
+        for bit_index in 1 to 19 loop
+            write_word(16#400000# + 2**bit_index, std_logic_vector(to_unsigned(16#4000# + bit_index, 16)));
+        end loop;
+        for bit_index in 1 to 20 loop
+            read_word(2**bit_index, std_logic_vector(to_unsigned(16#3000# + bit_index, 16)));
+        end loop;
+        for bit_index in 1 to 19 loop
+            read_word(16#400000# + 2**bit_index, std_logic_vector(to_unsigned(16#4000# + bit_index, 16)));
+        end loop;
+        write_word(16#1FFFFE#, x"AA00", "10");
+        write_word(16#4FFFFE#, x"00BB", "01");
+        read_word(16#1FFFFE#, x"AA03");
+        read_word(16#4FFFFE#, x"20BB");
+        dma <= '1';
+        read_word(16#080000#, x"3013", false);
+        read_word(16#100000#, x"3014", false);
+        read_word(16#180000#, x"1003");
+        dma <= '0';
+
+        -- The power-on splash is initialized before any QNICE ROM write.
+        read_word(16#780000#, x"0007");
+        read_word(16#780002#, x"FF00");
+        read_word(16#780004#, x"00F8");
+        read_word(16#780006#, x"0008");
         rom_byte(0, x"12"); rom_byte(1, x"34");
         rom_byte(262142, x"56"); rom_byte(262143, x"78");
         wait for 1 us;
@@ -303,7 +358,7 @@ begin
         -- Reload a smaller ROM; the previously populated upper half must mirror again.
         rom_byte(0, x"98"); rom_byte(1, x"76"); wait for 1 us;
         read_word(16#7C0000#, x"9876");
-        report "PASS: HyperRAM mapping, byte lanes, cache/bypass, CDC, arbitration, reset/scrub and ROM sizing";
+        report "PASS: HyperRAM mapping (2 MB Chip + 1 MB Slow), byte lanes, cache/bypass, CDC, arbitration, reset/scrub and ROM sizing";
         finish;
     end process;
     process

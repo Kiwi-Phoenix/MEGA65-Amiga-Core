@@ -446,9 +446,9 @@ This is the fact the whole subsystem is built on, so it is worth stating flatly:
 
 | Drive | QNICE device | HyperRAM pool (word base) | Manual id | Shell file handle | Mount menu group |
 |---|---|---|---|---|---|
-| 0 = `df0:` | `0x0103` `C_DEV_AMIGA_ADF0` | `C_HMAP_ADF_DF0`, `0x200000` | 0 | `HANDLE_RM_FILE1` | `OPTM_G_ADF0` |
-| 1 = `df1:` | `0x0105` `C_DEV_AMIGA_ADF1` | `C_HMAP_ADF_DF1`, `0x280000` | 1 | `HANDLE_RM_FILE2` | `OPTM_G_ADF1` |
-| 2 = `df2:` | `0x0106` `C_DEV_AMIGA_ADF2` | `C_HMAP_ADF_DF2`, `0x300000` | 2 | `HANDLE_RM_FILE3` | `OPTM_G_ADF2` |
+| 0 = `df0:` | `0x0103` `C_DEV_AMIGA_ADF0` | `C_HMAP_ADF_DF0`, `0x100000` | 0 | `HANDLE_RM_FILE1` | `OPTM_G_ADF0` |
+| 1 = `df1:` | `0x0105` `C_DEV_AMIGA_ADF1` | `C_HMAP_ADF_DF1`, `0x178000` | 1 | `HANDLE_RM_FILE2` | `OPTM_G_ADF1` |
+| 2 = `df2:` | `0x0106` `C_DEV_AMIGA_ADF2` | `C_HMAP_ADF_DF2`, `0x1F0000` | 2 | `HANDLE_RM_FILE3` | `OPTM_G_ADF2` |
 
 (`0x0104` sits between the ADF devices and is the Hardware Floppy diagnostics
 bank, `C_DEV_AMIGA_FDD`; its register map is documented by number elsewhere, so
@@ -527,9 +527,11 @@ defect class that silently corrupts a disk image:
 
 ### 6.4 The HyperRAM pools
 
-Each drive owns a 128-window (1 MB) slot in the HyperRAM map: 115 windows of
+Each drive owns a 120-window (960 KB) slot in the HyperRAM map: 115 windows of
 image pool (942,080 bytes, enough for the largest accepted 166-track image),
-one explicit 8 kB guard window, and reserved slack. `mega65.vhd` asserts the
+one explicit 8 kB guard window, and four reserved slack windows. The smaller
+slots leave room for 2 MB Chip + 1 MB Slow machine RAM without shrinking the
+image pools or removing guards. `mega65.vhd` asserts the
 size and ordering relations at elaboration time.
 
 The guards are not decoration. The overreach they catch is created *downstream*
@@ -1319,17 +1321,20 @@ device/window selectors at the drive in question.
 
 | Region | Windows | Purpose |
 |---|---|---|
-| `0x000000..0x1FFFFF` | 512 | M2M framework (`C_HMAP_M2M`); the ascal video framebuffer really needs 256 of them = 2 MB (triple-buffering off, must stay off) |
-| `0x200000..0x272FFF` | 115 | `df0:` ADF image pool (`C_HMAP_ADF_DF0`); an `880 KB` image occupies words `0x200000..0x26DFFF` (`450560` words) |
-| `0x273000..0x273FFF` | 1 | guard (`C_HMAP_ADF_DF0_GUARD`) |
-| `0x280000..0x2F2FFF` | 115 | `df1:` ADF image pool (`C_HMAP_ADF_DF1`) |
-| `0x2F3000..0x2F3FFF` | 1 | guard (`C_HMAP_ADF_DF1_GUARD`) |
-| `0x300000..0x372FFF` | 115 | `df2:` ADF image pool (`C_HMAP_ADF_DF2`) |
-| `0x373000..0x373FFF` | 1 | guard (`C_HMAP_ADF_DF2_GUARD`) |
+| `0x000000..0x0FFFFF` | 256 | M2M framework (`C_HMAP_M2M`); 2 MB ascal framebuffer (triple-buffering off, must stay off) |
+| `0x100000..0x172FFF` | 115 | `df0:` ADF image pool (`C_HMAP_ADF_DF0`); an `880 KB` image occupies words `0x100000..0x16DFFF` (`450560` words) |
+| `0x173000..0x173FFF` | 1 | guard (`C_HMAP_ADF_DF0_GUARD`) |
+| `0x178000..0x1EAFFF` | 115 | `df1:` ADF image pool (`C_HMAP_ADF_DF1`) |
+| `0x1EB000..0x1EBFFF` | 1 | guard (`C_HMAP_ADF_DF1_GUARD`) |
+| `0x1F0000..0x262FFF` | 115 | `df2:` ADF image pool (`C_HMAP_ADF_DF2`) |
+| `0x263000..0x263FFF` | 1 | guard (`C_HMAP_ADF_DF2_GUARD`) |
+| `0x270000..0x36FFFF` | 256 | 2 MB Chip RAM backing |
+| `0x370000..0x3EFFFF` | 128 | 1 MB Slow RAM backing |
+| `0x3F0000..0x3FEFFF` | 15 | unused machine-RAM guard space |
 | `0x3FF000..0x3FFFFF` | 1 | top-of-die guard (`C_HMAP_TOP_GUARD`): a burst past the last region must never wrap to `0x000000` |
 
-Each drive owns a 128-window (1 MB) slot (`C_HMAP_ADF_SLOT`): 115 windows of
-pool, one guard, and reserved slack kept deliberately inside the owning drive's
+Each drive owns a 120-window (960 KB) slot (`C_HMAP_ADF_SLOT`): 115 windows of
+pool, one guard, and four slack windows kept deliberately inside the owning drive's
 slot. `C_HMAP_ADF_POOLS` indexes the three bases by Amiga unit for the generate
 loops.
 

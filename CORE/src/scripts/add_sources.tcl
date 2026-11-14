@@ -318,6 +318,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68k.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/microrom.mem"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/nanorom.mem"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/rom/splash.mem"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/uaddrPla.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/fx68k/fx68kAlu.sv"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/tg68k/TG68KdotC_kernel.vhd"] \

@@ -58,8 +58,10 @@ that shipped with the Amiga 500). Put it on your SD card as
 
     /amiga/kick.rom
 
-as a raw dump of exactly 256 KB (262,144 bytes), no byte swapping. Without
-this file the core stops with an error message. Kickstart is copyrighted
+as a raw dump of exactly 256 KB (262,144 bytes) or 512 KB (524,288 bytes),
+without byte swapping. Without a readable file of one of these sizes, the
+core displays its built-in splash instead of booting Amiga software.
+Size checks do not detect a corrupt ROM of the correct length. Kickstart is copyrighted
 software, so it is not part of this repository or of any release; you need
 to obtain a legal copy yourself, for example from Cloanto's Amiga Forever.
 
@@ -362,7 +364,8 @@ Constraints and roadmap
 Version 1 is feature complete, so — among other things — the following known
 gaps remain in this release:
 
-* Kickstart ROM size limited to 256 KB, so no Kickstart newer than 1.3.x
+* The ROM store accepts 256 KB and 512 KB images; later Kickstart versions
+  and their hardware requirements may need additional testing
 * Only one floppy drive (`df0:`)
 * No hard disk support
 * OCS and PAL only: no ECS, no AGA, no NTSC, no Fast RAM

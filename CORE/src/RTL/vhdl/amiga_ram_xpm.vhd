@@ -1,4 +1,4 @@
--- HyperRAM-backed 512 KB Chip + 512 KB Slow RAM, with a 512 KB XPM Kickstart store.
+-- HyperRAM backing for up to 2 MB Chip + 1 MB Slow RAM, with a 512 KB XPM Kickstart store.
 -- Minimig's banked addresses remain independent of the physical memory backend.
 
 library ieee;
@@ -50,7 +50,7 @@ entity amiga_ram_xpm is
 end entity;
 
 architecture rtl of amiga_ram_xpm is
-    constant C_WORD_ADDR_W : positive := 19;
+    constant C_WORD_ADDR_W : positive := 21;
     signal ram_sel, slow_sel, rom_sel : std_logic;
     signal rd_rom : std_logic := '0';
     signal ram_addr : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
@@ -79,12 +79,13 @@ architecture rtl of amiga_ram_xpm is
     attribute ASYNC_REG of kick_upper_meta : signal is "TRUE";
     attribute ASYNC_REG of kick_upper : signal is "TRUE";
 begin
-    slow_sel <= '1' when main_ram_addr(22 downto 19) = "1000" else '0';
-    ram_sel <= '1' when main_ram_addr(22 downto 19) = "0000" or slow_sel = '1' else '0';
+    slow_sel <= '1' when main_ram_addr(22 downto 20) = "100" else '0';
+    ram_sel <= '1' when main_ram_addr(22 downto 21) = "00" or slow_sel = '1' else '0';
     rom_sel <= '1' when main_ram_addr(22 downto 19) = "1111" else '0';
 
-    -- Avalon addresses count 16-bit words: Slow RAM follows Chip RAM by 0x40000 words.
-    ram_addr <= slow_sel & main_ram_addr(18 downto 1);
+    -- Preserve all four Chip banks and both Slow banks. Avalon addresses count words.
+    ram_addr <= "10" & main_ram_addr(19 downto 1) when slow_sel = '1'
+                else '0' & main_ram_addr(20 downto 1);
     ram_we <= (not main_ram_bhe_n & not main_ram_ble_n)
               when ram_sel = '1' and main_ram_we_n = '0' and
                    amiga_reset = '0' and scrub_active = '0' else "00";
