@@ -8,8 +8,10 @@ fully readable, exactly 256 KiB or 512 KiB file replaces the splash. A
 correct-size corrupt file is not detected. A 256 KiB file is mirrored.
 
 The splash uses an OCS PAL 320 x 256, five-bitplane display and a 32-colour
-12-bit RGB palette. Supply an opaque 320 x 256 PNG. Images with more than
-32 colours are quantized; 4 bits per colour component are retained.
+12-bit RGB palette. Palette colour 0 is black, giving the display a black
+background and border. Supply an opaque 320 x 256 PNG. The image can use
+black plus up to 31 other colours; images exceeding that palette are quantized.
+Four bits per colour component are retained.
 
 Install the image dependency and regenerate both synthesis inputs from the
 repository root:
