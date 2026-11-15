@@ -40,7 +40,8 @@ entity Amiga_Clk is
         c1                  : out std_logic;                     -- quadrature phase 1
         c3                  : out std_logic;                     -- quadrature phase 3
         cck                 : out std_logic;                     -- colour clock (3.55 MHz)
-        eclk                : out std_logic_vector(9 downto 0)    -- CIA E-clock one-hot ring (709 kHz)
+        eclk                : out std_logic_vector(9 downto 0);   -- CIA E-clock one-hot ring (709 kHz)
+        hold_o              : out std_logic
     );
 end entity;
 
@@ -70,6 +71,7 @@ begin
     -- Both CPU and DMA accesses must reach the C3 data phase before the clock
     -- stops. Freezing a CPU access immediately can stop at any clk7 phase.
     hold <= ram_waitrequest_i and not ram_valid_i when clk7_cnt = "00" else '0';
+    hold_o <= hold;
     
     clk_7 <= clk7_cnt(1);
 

@@ -24,10 +24,12 @@ use work.globals.all;
 use work.types_pkg.all;
 use work.video_modes_pkg.all;
 use work.physical_fdd_pkg.all;
+use work.sdram_pkg.all;
 
 entity MEGA65_Core is
 generic (
-   G_BOARD : string                                         -- Which platform are we running on.
+   G_BOARD : string;                                        -- Which platform are we running on.
+   G_MEMORY_PROFILE : boolean := false
 );
 port (
    --------------------------------------------------------------------------------------------------------
@@ -76,6 +78,12 @@ port (
 
    hr_clk_i                : in  std_logic;
    hr_rst_i                : in  std_logic;
+   ram_hyperram_i          : in std_logic := '1';
+   sdram_clk_i             : in std_logic := '0';
+   sdram_sample_clk_i      : in std_logic := '0';
+   sdram_rst_i             : in std_logic := '1';
+   sdram_dq_i              : in std_logic_vector(15 downto 0) := (others => '0');
+   sdram_o                 : out sdram_output_t;
    hr_core_write_o         : out std_logic;
    hr_core_read_o          : out std_logic;
    hr_core_address_o       : out std_logic_vector(31 downto 0);
@@ -970,12 +978,20 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
          G_VDNUM              => C_VDNUM,
          G_ADF_BASE_DF0       => C_HMAP_ADF_DF0(9 downto 0) & x"000",
          G_ADF_BASE_DF1       => C_HMAP_ADF_DF1(9 downto 0) & x"000",
-         G_ADF_BASE_DF2       => C_HMAP_ADF_DF2(9 downto 0) & x"000"
+         G_ADF_BASE_DF2       => C_HMAP_ADF_DF2(9 downto 0) & x"000",
+         G_SDRAM             => G_BOARD /= "MEGA65_R3",
+         G_MEMORY_PROFILE    => G_MEMORY_PROFILE
       )
       port map (
          clk_main_i           => main_clk,
          hr_clk_i             => hr_clk_i,
          hr_rst_i             => hr_rst_i,
+         ram_hyperram_i       => ram_hyperram_i,
+         sdram_clk_i          => sdram_clk_i,
+         sdram_sample_clk_i   => sdram_sample_clk_i,
+         sdram_rst_i          => sdram_rst_i,
+         sdram_dq_i           => sdram_dq_i,
+         sdram_o              => sdram_o,
          -- CFD word 10 bit 0 is set by PREP_START only after the ROM is ready.
          -- RP_SYSTEM_START releases the framework reset before PREP_START.
          reset_soft_i         => main_reset_core_i or amiga_cold_reset or not main_qnice_gp_reg_i(160),

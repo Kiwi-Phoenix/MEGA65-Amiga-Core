@@ -16,11 +16,14 @@ use ieee.numeric_std.all;
 library work;
 use work.amiga_globals.all;
 use work.amiga_debug_pkg.all;
+use work.sdram_pkg.all;
 -- use work.amiga_debug_sig_pkg.all;
 
 entity Amiga_M65 is
     generic (
-        BYPASS_CHIP_RAM_CACHE : boolean := false
+        BYPASS_CHIP_RAM_CACHE : boolean := false;
+        G_SDRAM : boolean := false;
+        G_MEMORY_PROFILE : boolean := false
     );
     port (
         main_clk            : in std_logic;                                          -- Main clock input (28.375 MHz)
@@ -30,6 +33,12 @@ entity Amiga_M65 is
         hr_clk              : in std_logic;
         -- dbg_hr_i            : in std_logic_vector(156 downto 0) := (others => '0');
         hr_reset            : in std_logic;
+        ram_hyperram_i      : in std_logic := '1';
+        sdram_clk_i         : in std_logic := '0';
+        sdram_sample_clk_i  : in std_logic := '0';
+        sdram_rst_i         : in std_logic := '1';
+        sdram_dq_i          : in std_logic_vector(15 downto 0) := (others => '0');
+        sdram_o             : out sdram_output_t;
 
         chip_avm_write          : out std_logic;
         chip_avm_read           : out std_logic;
@@ -438,6 +447,7 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
     signal ramcs     : RAMCS_TYPE;
     signal ram_waitrequest : std_logic := '0';
     signal ram_valid       : std_logic := '1';
+    signal ram_hold        : std_logic;
 
 
 begin
@@ -657,6 +667,7 @@ amiga_clk_inst : entity work.Amiga_Clk
        ,c3                  => amiga_clk.c3
        ,cck                 => amiga_clk.cck
        ,eclk                => amiga_clk.eclk
+       ,hold_o              => ram_hold
     );
 
 
@@ -953,7 +964,9 @@ minimig : entity work.minimig_m65A
   -- Amiga RAM
   amiga_ram : entity work.amiga_ram_xpm
         generic map (
-          BYPASS_CHIP_RAM_CACHE => BYPASS_CHIP_RAM_CACHE
+          BYPASS_CHIP_RAM_CACHE => BYPASS_CHIP_RAM_CACHE,
+          G_SDRAM => G_SDRAM,
+          G_MEMORY_PROFILE => G_MEMORY_PROFILE
         )
         port map (
           main_clk              => ip.main_clk
@@ -970,9 +983,16 @@ minimig : entity work.minimig_m65A
          ,amiga_chip_scrub_addr => ip.amiga_chip_scrub_addr
          ,ram_waitrequest_o     => ram_waitrequest
          ,ram_valid_o           => ram_valid
+         ,ram_hold_i            => ram_hold
          ,m2m_reset_i           => m2m_reset
          ,hr_clk_i              => hr_clk
          ,hr_rst_i              => hr_reset
+         ,ram_hyperram_i        => ram_hyperram_i
+         ,sdram_clk_i           => sdram_clk_i
+         ,sdram_sample_clk_i    => sdram_sample_clk_i
+         ,sdram_rst_i           => sdram_rst_i
+         ,sdram_dq_i            => sdram_dq_i
+         ,sdram_o               => sdram_o
          ,chip_avm_write_o      => op.chip_avm_write
          ,chip_avm_read_o       => op.chip_avm_read
          ,chip_avm_address_o    => op.chip_avm_address

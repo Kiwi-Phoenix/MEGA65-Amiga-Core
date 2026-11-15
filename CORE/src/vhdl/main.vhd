@@ -21,18 +21,27 @@ use ieee.numeric_std.all;
 
 library work;
 use work.video_modes_pkg.all;
+use work.sdram_pkg.all;
 
 entity main is
    generic (
       G_VDNUM                 : natural;                    -- amount of virtual drives
       G_ADF_BASE_DF0          : std_logic_vector(21 downto 0);  -- df0 image HyperRAM word base
       G_ADF_BASE_DF1          : std_logic_vector(21 downto 0);  -- df1 image HyperRAM word base
-      G_ADF_BASE_DF2          : std_logic_vector(21 downto 0)   -- df2 image HyperRAM word base
+      G_ADF_BASE_DF2          : std_logic_vector(21 downto 0);  -- df2 image HyperRAM word base
+      G_SDRAM                : boolean := false;
+      G_MEMORY_PROFILE       : boolean := false
    );
    port (
       clk_main_i              : in  std_logic;
       hr_clk_i                : in  std_logic;
       hr_rst_i                : in  std_logic;
+      ram_hyperram_i          : in std_logic := '1';
+      sdram_clk_i             : in std_logic := '0';
+      sdram_sample_clk_i      : in std_logic := '0';
+      sdram_rst_i             : in std_logic := '1';
+      sdram_dq_i              : in std_logic_vector(15 downto 0) := (others => '0');
+      sdram_o                 : out sdram_output_t;
       reset_soft_i            : in  std_logic;
       reset_hard_i            : in  std_logic;
       pause_i                 : in  std_logic;
@@ -1220,6 +1229,7 @@ begin
 -- Amiga Core
 ---------------------------------------------------------------------------
 Amiga : entity work.amiga_M65
+   generic map (G_SDRAM => G_SDRAM, G_MEMORY_PROFILE => G_MEMORY_PROFILE)
    port map (
        main_clk            => clk_main_i
       -- ,clk_114             => clk_114_i
@@ -1228,6 +1238,12 @@ Amiga : entity work.amiga_M65
       ,hr_clk              => hr_clk_i
       -- ,dbg_hr_i            => dbg_hr_i
       ,hr_reset            => hr_rst_i
+      ,ram_hyperram_i      => ram_hyperram_i
+      ,sdram_clk_i         => sdram_clk_i
+      ,sdram_sample_clk_i  => sdram_sample_clk_i
+      ,sdram_rst_i         => sdram_rst_i
+      ,sdram_dq_i          => sdram_dq_i
+      ,sdram_o             => sdram_o
       ,chip_avm_write      => chip_avm_write_o
       ,chip_avm_read       => chip_avm_read_o
       ,chip_avm_address    => chip_avm_address_o

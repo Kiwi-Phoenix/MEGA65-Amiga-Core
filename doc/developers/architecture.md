@@ -49,14 +49,14 @@ tied low, so doing so hangs the CPU. The wrapper's five-bit configuration
 input explicitly zero-extends the two CPU-type bits exported by userio.
 `A500_ONLY=0` retains the imported wrapper's multi-CPU routing.
 
-The current port uses HyperRAM for machine RAM, with a shared write-through
+The current port defaults to HyperRAM for machine RAM, with a shared write-through
 cache. Kickstart remains in an XPM memory on the FPGA. The previous all-BRAM
 machine-RAM implementation has been removed from the active RAM wrapper.
 
 | Memory | Backing capacity | CPU address at maximum size | Notes |
 |---|---|---|---|
-| Chip RAM | 2 MB | `$000000-$1FFFFF` | HyperRAM, shared by CPU and the custom chips |
-| Slow RAM | 1 MB | `$C00000-$CFFFFF` | HyperRAM, separate from Chip RAM |
+| Chip RAM | 2 MB | `$000000-$1FFFFF` | HyperRAM or SDRAM, shared by CPU and the custom chips |
+| Slow RAM | 1 MB HyperRAM / 1.5 MB SDRAM | `$C00000-$CFFFFF` / `$C00000-$D7FFFF` | Same backend as Chip RAM, separate address range |
 | Kickstart ROM | 512 KB store | `$F80000-$FFFFFF` | FPGA XPM memory with built-in splash; SD images override it, and 256 KB images mirror |
 
 These are backing limits, not the current boot configuration. `amiga_config`
@@ -64,10 +64,155 @@ still selects 512 KB Chip + 512 KB Slow (or no Slow RAM via the existing A501
 toggle). Wiring the new OSM size selections through configuration/cold reset
 is a separate step. A fully usable 2 MB Chip configuration also needs the
 appropriate ECS Agnus configuration; expanding the backing does not enable ECS.
-Slow RAM encoding `SS=11` (1.5 MB) exceeds this backend and must not be offered.
+Slow RAM encoding `SS=11` (1.5 MB) is supported only with SDRAM; HyperRAM
+remains limited to `SS=00/01/10` (0/512 KB/1 MB). The OSM must not offer the
+1.5 MB setting when using HyperRAM.
 
-Nothing uses SDRAM. The R3 board has none, and the SDRAM of R4 and later is
-left unused so that all boards run the same design.
+R4/R5/R6 can use their 64 MiB SDRAM for machine RAM instead. R3 remains
+HyperRAM-only. The `ram_hyperram_i` input on `amiga_ram_xpm` defaults to `'1'`
+(HyperRAM); `'0'` selects SDRAM. It is threaded through `Amiga_M65`, `main`
+and `MEGA65_Core`, but deliberately not wired to an OSM bit yet. Drive it
+synchronously to `main_clk`, set it before asserting Amiga reset, and hold
+reset until outstanding accesses have drained. A live change is ignored until
+reset. Switching invalidates the cache and does not migrate memory contents;
+use a cold boot with the existing SysBase scrub when changing backend.
+Chip and Slow always switch together. Kickstart stays in BRAM, and both the
+framebuffer and ADF images (including Kickstart staging) stay on HyperRAM.
+Fast RAM is not connected to SDRAM in this build.
+
+The controller and small FIFO in `CORE/src/RTL/sdram` are MIT-licensed
+sources from [MJoergen/SDRAM](https://github.com/MJoergen/SDRAM), pinned at
+`22574c10fce0c436c99973be407dab455dbe4b12`; the license is included there.
+Local controller changes are marked `Amiga-Core 2026-11-15`: clock-dependent
+refresh/power-on timing, bounded native read bursts and phase-shifted read
+capture. The PLL generates a 125 MHz controller clock and a second 125 MHz
+clock at +135 degrees (3 ns). Reads capture on that clock's falling edge,
+retime on its rising edge, then return in the controller/Avalon domain one
+cycle later. This keeps both internal transfers timed without false paths.
+
+`CORE/src/constraints/SDRAM.xdc` gives the CE-gated input capture a two-cycle
+setup check: the first sample-clock falling edge after CAS data launch is
+disabled, and the next captures the requested word. Subsequent burst words
+use consecutive sample edges with the same launch-to-capture relationship.
+There is deliberately
+**no hold multicycle exception**; hold stays against the next SDRAM beat.
+At 125 MHz the read setup requirement is 11 ns and hold requirement is 3 ns.
+Do not turn that hold check into a negative requirement just to close timing.
+This file is registered in all four projects, but disabled for R3. It contains
+no Tcl control flow, which Vivado's managed XDC reader rejects. The input
+exception targets the sample-clock domain, so fixed HyperRAM selection may
+prune the capture registers without leaving an empty pin collection.
+The R6 pin-level routed fixture meets read setup/hold with +0.210/+0.182 ns;
+142.857 MHz failed both (-0.289/-0.316 ns), and 166.667 MHz failed read setup.
+These fixture results do not replace full-board routed timing or hardware tests.
+The original single-word SDRAM-selected R6 full build passed: global setup/hold slack
+is +0.131/+0.036 ns, and all 16 SDRAM input bits meet the 11 ns setup and 3 ns
+hold requirements with worst slack +0.185/+0.162 ns. Writes meet
++1.663/+1.914 ns; CDC bus-skew checks pass, with no unrouted nets or
+unconstrained internal endpoints. The backend selector defaults to HyperRAM unless overridden by the board top.
+On R6, that single-word build booted Kickstart 1.3 and Workbench and
+passed RAM diagnostics, demos, IK+ and repeated cold/warm boots at the configured
+512 KB Chip + 512 KB Slow. A heavy-DMA demo still showed glitches (fewer than
+HyperRAM); these have not been attributed to a proven cause. Full-capacity
+hardware testing and R4/R5 routing remain pending. The initial optimized-burst
+hardware test failed as described below.
+The optimized native-burst R6 full build also passes routed timing: global
+setup/hold slack +0.148/+0.036 ns, SDRAM read setup/hold +0.185/+0.162 ns
+with the same 11 ns/3 ns requirements. CDC bus-skew checks pass; all routable
+nets are routed, with no unconstrained internal endpoints. BRAM remains
+241/365 tiles, unchanged from the single-word R6 test. This is timing
+qualification only; it does not establish that the DMA glitches are fixed.
+
+An SDRAM-selected rebuild of the active R6 project subsequently produced a
+green boot screen with the same Kickstart image. That project had omitted
+`SDRAM.xdc`: its routed checkpoint reported infinite slack for SDRAM inputs
+because their external timing was unconstrained. Applying the missing XDC
+after routing gives read setup/hold slack +0.185/+0.162 ns on all 16 bits,
+so the omission alone does **not** establish the cause of the green screen.
+The active project registration has been restored; the project generator
+already includes the file. If Vivado has the project open during an external
+project-file update, add the XDC to the open project's Constraints fileset
+as well, or reload the updated project without saving the stale copy over it.
+The subsequent same-card/same-ROM hardware comparison confirmed that the
+separately built, timing-qualified optimized image also gives a green screen,
+while the earlier single-word image boots normally. This establishes an
+optimization regression, not a defective SDRAM chip or merely an omitted
+constraint. The cause was subsequently traced to the read-capture/model timing
+described below; that initial optimized image should not be used.
+
+The pin-level model under `CORE/src/tests/sdram_sim` comes from the same revision.
+The green-screen regression was reproduced after correcting a one-clock error
+in the model's CAS/DQM timing: the ISSI datasheet (page 26) defines CL3 as data
+**valid by** edge n+3, with output driving beginning after edge n+2, not n+3.
+The late model had hidden the controller sampling the following burst word.
+Moving the capture-enable and completion windows one controller cycle earlier
+fixes that simulated word shift without changing the 125 MHz clocks, +135-degree
+sample phase, cache/CDC optimizations or physical setup/hold requirements.
+Single-word reads could appear to work by sampling retained data after output
+disable; that is not a valid continuous-burst timing reference.
+The regression now independently checks the model's first-data window as
+well as the nonuniform burst contents. On R6, the corrected image boots and,
+as reported on 2026-11-15, ran over 112 rounds of random read/write RAM
+diagnostics for approximately 30 minutes without reported errors at the
+configured 512 KiB Chip + 512 KiB Slow. The diagnostic was still running at
+the time of that report. This validates the tested configuration, not the
+full 3.5 MiB backing capacity. Subsequent hardware testing found an improvement
+in the demo, including its particularly heavy-DMA section, though still short
+of the previous BRAM-backed behavior. Several cold/warm boots also succeeded.
+The remaining heavy-DMA differences have not been attributed to a proven cause;
+this is not a claim of glitch-free or BRAM-equivalent operation.
+The corrected native-burst R6 image passes full routing with global
+setup/hold slack +0.185/+0.032 ns, SDRAM read setup/hold +0.185/+0.162 ns
+at the unchanged 11 ns/3 ns requirements, and passing CDC bus-skew checks.
+All routable nets are routed, with no unconstrained internal endpoints;
+BRAM remains 241/365 tiles. All eight memory regression snapshots pass.
+
+The memory regression exercises both adverse
+read corners, including FPGA clock-output/input-buffer delays, clock skew and
+the board-skew allowance (5.7 ns latest data and 2.2 ns earliest change).
+Run `CORE\src\tests\run_hyperram_tests.ps1 -IncludeSdram` for both cache modes,
+byte lanes, boundaries, DMA, ROM isolation, scrub and reset-only switching.
+It also checks nonuniform data across all 16 native burst words, one physical
+READ command per line and refresh spacing no greater than 64 ms / 8192.
+
+The controller clock exceeds four times the Amiga master clock, but that alone
+does not prevent stalls. The SDRAM bridge now issues one native 16-word READ
+per aligned cache line instead of sixteen activate/read/precharge transactions.
+Reads remain within a 1024-word row; writes remain single-word, byte-enabled
+and ordered. Refresh budgeting reserves 40 controller cycles for command
+deferral, including a complete native burst.
+
+The shared 256 KiB cache can restart reads from words already committed by an
+in-flight fill, without waiting for the tail. It does not expose unfilled words
+or publish a complete tag early; unrelated misses and writes still wait for
+the fill to finish. Backend switching must therefore hold reset until the
+**whole fill** drains, not merely until its first read completes. The shared
+CDC adapter also sends a read pulse straight into a ready command FIFO,
+retaining it only on backpressure; FIFO depth and synchronizer stages are
+unchanged. A 32-word response FIFO already holds the only outstanding 16-word
+line, so increasing its depth would not remove unloaded latency.
+
+Cache-set selection folds the full tag into the original index. With the
+production geometry, `set = word_address[15:4] XOR (word_address[20:16] << 7)`.
+This separates the three power-of-two-strided DMA streams observed in hardware.
+Full tags, physical backend addresses, 256 KiB capacity and the chipset hold
+equation are unchanged. The shared cache applies this mapping to both backends.
+The [profiling guide](memory-profile.md#folded-index-experiment) records the
+regression results and hardware qualification status.
+
+With the same isolated, line-start read stimulus, simulation improves SDRAM
+from 58 to 15 main-clock cycles and the contended/stalled HyperRAM model from
+35 to 20. With the corrected capture window, SDRAM bypass improves from 15
+to 13 cycles; cache hits remain one
+cycle. These are stimulus-specific simulation results, not hardware bandwidth
+or stall-free chipset guarantees. The focused cache test withholds the fill
+tail to verify early restart, held reads, unfilled/unrelated addresses and a
+partial write stalled until completion. Keep the chipset hold mechanism enabled.
+
+Optional [JTAG stall profiling](memory-profile.md) measures the remaining
+heavy-DMA differences without interrupting firmware/floppy service. It is
+disabled by default and belongs in a separate, independently timing-qualified
+profiling build; it does not increase the cache or change the RAM clocks.
 
 The copyrighted Kickstart ROM is not part of the core. The ROM XPM is
 initialized with an original splash program. The QNICE firmware stages
@@ -151,12 +296,14 @@ A few interfaces carry almost all of the traffic between these layers.
 the machine, from the CPU and from the custom chips' DMA alike, goes through
 one SRAM-style port of Minimig (`ram_addr[22:1]` plus byte enables). Minimig's
 `minimig_sram_bridge.v` maps the CPU address space onto banks of that port:
-Chip RAM occupies banks `ram_addr[22:19] = 0..3`, Slow RAM banks `8..9` and the
+Chip RAM occupies banks `ram_addr[22:19] = 0..3`, Slow RAM banks `8..9`
+(plus bank `10` with SDRAM) and the
 Kickstart at `"1111"`. These are banked addresses, not CPU byte addresses.
 The bankmapper remains independent of the memory backend.
 `CORE/src/RTL/vhdl/amiga_ram_xpm.vhd` translates Chip and Slow RAM into one
 21-bit word-address aperture: Chip occupies word offsets `$000000-$0FFFFF`,
-Slow `$100000-$17FFFF`. All Chip address bits 20..1 and Slow bits 19..1 survive
+Slow `$100000-$17FFFF` with HyperRAM or `$100000-$1BFFFF` with SDRAM.
+All Chip and Slow address bits 20..1 survive
 the translation. The shared cache tags include the upper address bits,
 so equal offsets in different banks do not alias. The cache's data capacity
 is unchanged (256 KB); only its tags and the CDC addresses grow. Avalon addresses count
@@ -177,6 +324,13 @@ Amiga-local reset invalidates the cache without resetting HyperRAM or its
 CDC queues. The two cold-boot SysBase scrub requests (words 2 and 3) are
 retained until accepted, even if an earlier read is still draining.
 The global M2M reset resets the CDC state.
+
+SDRAM reuses this ordered CDC adapter with base word zero and its own clock.
+`avm_sdram_bridge` holds a native 1..16-word in-row read or single-word write
+stable until accepted, then drains the whole read burst before another command.
+Both backend queues
+remain attached to their original devices while switching, so a delayed
+HyperRAM response cannot become an SDRAM response.
 
 **The host channel.** On MiSTer, an ARM processor (the HPS) talks to Minimig
 over a small SPI-like bus. Two of its "chip selects" matter here: `IO_UIO`
@@ -266,6 +420,7 @@ A git submodule with AExp's fork of the MiSTer Minimig core. See section
 |---|---|
 | `CORE/CORE-R3.xpr` .. `CORE-R6.xpr` | One Vivado project per board revision (R3 also covers R3A). |
 | `CORE/CORE.xdc` | All core-specific timing constraints, including the ones that cover framework paths (section [7](#7-rules-you-have-to-know)). |
+| `CORE/src/constraints/SDRAM.xdc` | Additional external SDRAM clocks and I/O timing; disabled on R3. |
 | `CORE/build_all.sh` | Batch build of one or more boards, with the automatic re-roll of boards that just missed timing. |
 | `CORE/build_bitstream.tcl` | Builds one board and checks the sign-off gates. |
 | `CORE/reroll_bitstream.tcl` | Re-implements a board with other placer and router directives. |
@@ -310,6 +465,8 @@ describes both.
 | `main_clk` | 28.375 MHz, or 28.4375 MHz while the flicker-free servo selects the twin | All of Minimig and fx68k, `main.vhd`, `adf_track_engine`, keyboard, audio filters; also the video clock handed to the framework. |
 | `qnice_clk` | 50 MHz | QNICE CPU and Shell. QNICE device accesses are done on the falling edge. The ADF mount devices (CSR, size check, write-back registers) and the whole Hardware Floppy front end run here. |
 | `hr_clk` | 100 MHz | HyperRAM controller, the framework's HyperRAM arbiter, the memory side of ascal, the floppy's four-way arbiter and its outer machine-RAM arbiter. |
+| `sdram_ctrl_clk` | 125 MHz (R4/R5/R6) | Dedicated PLL, SDRAM controller and machine-RAM CDC; inverted clock forwarded to SDRAM through ODDR. |
+| `sdram_sample_clk` | 125 MHz, +135 degrees | Falling-edge input capture, followed by rising-edge retiming to the SDRAM controller. |
 | video output clocks | per video mode | HDMI and analog output pipelines of the framework. |
 | audio clock | 12.288 MHz | framework audio output. |
 
@@ -327,7 +484,7 @@ Crossings follow three patterns:
 
 * Quasi-static values and toggle handshakes cross with the framework's
   `cdc_stable`, which `M2M/common.xdc` already constrains.
-* Avalon traffic to the HyperRAM crosses with `avm_fifo`.
+* Avalon traffic to HyperRAM and SDRAM crosses through separate `avm_fifo` instances.
 * The Hardware Floppy's word FIFO and its control synchronizers are raw
   two-flop and Gray-code crossings between `qnice_clk` and `main_clk`.
   `CORE.xdc` bounds them with a clock-pair `set_max_delay -datapath_only` of
@@ -414,7 +571,7 @@ command FIFO writes, local reset with an outstanding read, queued SysBase
 clearing, and 256/512 KB ROM mapping. Both runs must reach
 `PASS: HyperRAM mapping`. A third test exercises the real Gary decoder,
 bankmapper and SRAM bridge for all four Chip size encodings, Slow sizes
-0/512 KB/1 MB, CPU and DMA addresses, smaller-memory mirroring and ROM overlay.
+0/512 KB/1 MB/1.5 MB, CPU and DMA addresses, smaller-memory mirroring and ROM overlay.
 It must reach `PASS: real Gary/bankmapper/SRAM bridge`.
 
 The synthesizable filenames and project source lists are unchanged. After

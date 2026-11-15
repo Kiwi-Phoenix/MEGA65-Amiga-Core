@@ -807,6 +807,7 @@ begin
 
          hr_clk_i                => hr_clk,
          hr_rst_i                => hr_rst,
+         sdram_o                 => open,
          hr_core_write_o         => hr_core_write,
          hr_core_read_o          => hr_core_read,
          hr_core_address_o       => hr_core_address,

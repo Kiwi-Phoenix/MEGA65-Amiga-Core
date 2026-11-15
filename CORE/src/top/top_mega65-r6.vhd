@@ -266,6 +266,8 @@ architecture synthesis of mega65_r6 is
    signal main_rst    : std_logic;
    signal qnice_clk   : std_logic;
    signal qnice_rst   : std_logic;
+   signal sdram_clk, sdram_sample_clk, sdram_rst : std_logic;
+   signal sdram_out : work.sdram_pkg.sdram_output_t;
 
    --------------------------------------------------------------------------------------------
    -- main_clk (MiSTer core's clock)
@@ -558,17 +560,22 @@ begin
    pmod2_en_o            <= '0';
    qspidb_io             <= (others => 'Z');
    qspicsn_o             <= '1';
-   sdram_clk_o           <= '0';
-   sdram_cke_o           <= '0';
-   sdram_ras_n_o         <= '1';
-   sdram_cas_n_o         <= '1';
-   sdram_we_n_o          <= '1';
-   sdram_cs_n_o          <= '1';
-   sdram_ba_o            <= (others => '0');
-   sdram_a_o             <= (others => '0');
-   sdram_dqml_o          <= '0';
-   sdram_dqmh_o          <= '0';
-   sdram_dq_io           <= (others => 'Z');
+   i_sdram_clock : entity work.sdram_clock
+      port map (clk_i => clk_i, rst_i => reset_button_i, clk_o => sdram_clk,
+                sample_clk_o => sdram_sample_clk, rst_o => sdram_rst);
+   sdram_clk_o   <= sdram_out.clk;
+   sdram_cke_o   <= sdram_out.cke;
+   sdram_ras_n_o <= sdram_out.ras_n;
+   sdram_cas_n_o <= sdram_out.cas_n;
+   sdram_we_n_o  <= sdram_out.we_n;
+   sdram_cs_n_o  <= sdram_out.cs_n;
+   sdram_ba_o    <= sdram_out.ba;
+   sdram_a_o     <= sdram_out.a;
+   sdram_dqml_o  <= sdram_out.dqml;
+   sdram_dqmh_o  <= sdram_out.dqmh;
+   gen_sdram_dq : for i in sdram_dq_io'range generate
+      sdram_dq_io(i) <= sdram_out.dq_out(i) when sdram_out.dq_oe_n(i) = '0' else 'Z';
+   end generate;
 
 
    -----------------------------------------------------------------------------------------
@@ -894,6 +901,12 @@ begin
 
          hr_clk_i                => hr_clk,
          hr_rst_i                => hr_rst,
+         sdram_clk_i             => sdram_clk,
+         sdram_sample_clk_i      => sdram_sample_clk,
+         sdram_rst_i             => sdram_rst,
+         sdram_dq_i              => sdram_dq_io,
+         sdram_o                 => sdram_out,
+         ram_hyperram_i          => '0',                 -- Not really sure if this go here!!!
          hr_core_write_o         => hr_core_write,
          hr_core_read_o          => hr_core_read,
          hr_core_address_o       => hr_core_address,

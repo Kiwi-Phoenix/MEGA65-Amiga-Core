@@ -3,15 +3,28 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.env.all;
 use work.globals.all;
+use work.sdram_pkg.all;
 
 entity hyperram_memory_tb is
-    generic (G_BYPASS : boolean := false);
+    -- Adverse R6 read corners include FPGA I/O delays and relative clock skew.
+    generic (G_BYPASS : boolean := false; G_SDRAM : boolean := false;
+             G_SDRAM_DATA_DELAY : time := 5.7 ns;
+             G_SDRAM_CLOCK_DELAY : time := 2.772 ns;
+             G_SDRAM_INPUT_DELAY : time := 1.456 ns;
+             G_SDRAM_SAMPLE_SKEW : time := -0.9 ns);
 end entity;
 
 architecture test of hyperram_memory_tb is
     signal clk : std_logic := '0';
     signal hr_clk : std_logic := '0';
     signal qclk : std_logic := '0';
+    signal sd_clk : std_logic := '0';
+    signal sd_sample_clk : std_logic := '0';
+    signal sd_dq : std_logic_vector(15 downto 0);
+    signal sd_dq_input : std_logic_vector(15 downto 0);
+    signal sd_pin_clk : std_logic;
+    signal sd_out : sdram_output_t;
+    signal use_hyperram : std_logic := '1';
     signal reset, local_reset : std_logic := '1';
     signal addr : std_logic_vector(22 downto 1) := (others => '0');
     signal din, dout : std_logic_vector(15 downto 0);
@@ -39,13 +52,24 @@ architecture test of hyperram_memory_tb is
     signal block_hr : std_logic := '0';
     signal chip_end_written, slow_end_written : boolean := false;
     signal write_count, read_count, floppy_count : natural := 0;
+    signal main_cycles : natural := 0;
+    signal sdram_read_count : natural := 0;
     constant C_BASE : natural := to_integer(unsigned(C_HMAP_MACHINE_RAM)) * 4096;
 begin
     clk <= not clk after 17.621 ns;
     hr_clk <= not hr_clk after 5 ns;
     qclk <= not qclk after 10 ns;
+    sd_clk <= not sd_clk after 4 ns;
+    sd_sample_clk <= transport sd_clk after 3 ns + G_SDRAM_SAMPLE_SKEW;
+    sd_pin_clk <= transport sd_out.clk after G_SDRAM_CLOCK_DELAY;
+    sd_dq_input <= transport sd_dq after G_SDRAM_INPUT_DELAY;
+    process(clk)
+    begin
+        if rising_edge(clk) then main_cycles <= main_cycles + 1; end if;
+    end process;
     dut : entity work.amiga_ram_xpm
-        generic map (BYPASS_CHIP_RAM_CACHE => G_BYPASS)
+        generic map (BYPASS_CHIP_RAM_CACHE => G_BYPASS, G_SDRAM => G_SDRAM,
+                     G_MEMORY_PROFILE => true, G_PROFILE_ILA => false)
         port map (
             main_clk => clk, amiga_reset => local_reset,
             main_ram_addr => addr, main_ram_wrdata => din, main_ram_we_n => we_n,
@@ -54,6 +78,9 @@ begin
             amiga_chip_scrub_addr => scrub_addr, amiga_chip_scrub => scrub,
             ram_waitrequest_o => busy, ram_valid_o => valid,
             m2m_reset_i => reset, hr_clk_i => hr_clk, hr_rst_i => reset,
+            ram_hyperram_i => use_hyperram, sdram_clk_i => sd_clk,
+            sdram_sample_clk_i => sd_sample_clk,
+            sdram_rst_i => reset, sdram_dq_i => sd_dq_input, sdram_o => sd_out,
             chip_avm_write_o => ram_write, chip_avm_read_o => ram_read,
             chip_avm_address_o => ram_address, chip_avm_writedata_o => ram_din,
             chip_avm_byteenable_o => ram_be, chip_avm_burstcount_o => ram_burst,
@@ -63,6 +90,51 @@ begin
             qnice_dev_we_i => qwe, qnice_dev_id_i => C_DEV_AMIGA_KICK,
             qnice_dev_addr_i => qaddr, qnice_dev_data_i => qdin, qnice_dev_data_o => qdout
         );
+    gen_sdram_model : if G_SDRAM generate
+        process
+        begin
+            wait until rising_edge(sd_pin_clk);
+            if sd_out.cs_n = '0' and sd_out.ras_n = '1' and
+               sd_out.cas_n = '0' and sd_out.we_n = '1' then
+                -- CL3 launches at n+2; "valid by n+3" is not a third-cycle launch.
+                wait for 2 * 8 ns + G_SDRAM_DATA_DELAY + 1 ps;
+                assert not is_x(sd_dq)
+                    report "SDRAM model missed the datasheet CL3 first-data window" severity failure;
+            end if;
+        end process;
+        process(sd_pin_clk)
+            variable last_refresh : time := 0 ns;
+        begin
+            if rising_edge(sd_pin_clk) then
+                if reset = '1' then
+                    last_refresh := 0 ns;
+                elsif sd_out.cs_n = '0' and sd_out.ras_n = '0' and
+                      sd_out.cas_n = '0' and sd_out.we_n = '1' then
+                    assert last_refresh = 0 ns or now - last_refresh <= 7812.5 ns
+                        report "Native SDRAM burst delayed refresh beyond 64 ms / 8192" severity failure;
+                    last_refresh := now;
+                end if;
+                if sd_out.cs_n = '0' and sd_out.ras_n = '1' and
+                   sd_out.cas_n = '0' and sd_out.we_n = '1' then
+                    sdram_read_count <= sdram_read_count + 1;
+                end if;
+            end if;
+        end process;
+        gen_dq : for i in sd_dq'range generate
+            sd_dq(i) <= sd_out.dq_out(i) when sd_out.dq_oe_n(i) = '0' else 'Z';
+        end generate;
+        model : entity work.sdram_sim
+            generic map (G_RAM_DEBUG => false, G_RAM_SIZE => 21,
+                         G_DATA_DELAY => G_SDRAM_DATA_DELAY, G_BOARD_DELAY => 0 ns)
+            port map (
+                sdram_clk_i => sd_pin_clk, sdram_cke_i => sd_out.cke,
+                sdram_ras_n_i => sd_out.ras_n, sdram_cas_n_i => sd_out.cas_n,
+                sdram_we_n_i => sd_out.we_n, sdram_cs_n_i => sd_out.cs_n,
+                sdram_ba_i => sd_out.ba, sdram_a_i => sd_out.a,
+                sdram_dqml_i => sd_out.dqml, sdram_dqmh_i => sd_out.dqmh,
+                sdram_dq_io => sd_dq
+            );
+    end generate;
     arbiter : entity work.avm_arbit
         generic map (G_PREFER_SWAP => false, G_ADDRESS_SIZE => 32, G_DATA_SIZE => 16)
         port map (
@@ -160,6 +232,7 @@ begin
     end process;
 
     stimulus : process
+        variable last_read_cycles : natural := 0;
         procedure tick is
         begin
             wait until rising_edge(clk);
@@ -184,8 +257,10 @@ begin
         end procedure;
         procedure read_word(byte_address : natural; expected : std_logic_vector(15 downto 0);
                             release_bus : boolean := true) is
+            variable start_cycle : natural;
         begin
             wait until falling_edge(clk);
+            start_cycle := main_cycles;
             addr <= std_logic_vector(to_unsigned(byte_address / 2, addr'length));
             rd <= '1';
             tick;
@@ -196,6 +271,7 @@ begin
             end loop;
             assert dout = expected report "Wrong read at byte " & integer'image(byte_address) &
                 ": got " & to_hstring(dout) & ", expected " & to_hstring(expected) severity failure;
+            last_read_cycles := main_cycles - start_cycle;
             if release_bus then rd <= '0'; tick; end if;
         end procedure;
         procedure rom_byte(byte_address : natural; value : std_logic_vector(7 downto 0)) is
@@ -206,6 +282,42 @@ begin
             wait until rising_edge(qclk);
             wait until falling_edge(qclk);
             qce <= '0'; qwe <= '0';
+        end procedure;
+        procedure measure_line(label_text : string; is_sdram : boolean) is
+            variable commands : natural;
+        begin
+            for n in 0 to 15 loop
+                write_word(16#003000# + 2 * n, std_logic_vector(to_unsigned(16#7100# + n, 16)));
+            end loop;
+            wait for 5 us;
+            if is_sdram then commands := sdram_read_count; else commands := read_count; end if;
+            read_word(16#003000#, x"7100", false);
+            report label_text & " isolated cold read latency: " & integer'image(last_read_cycles) & " main-clock cycles";
+            if is_sdram then
+                assert (G_BYPASS and last_read_cycles <= 14) or
+                       (not G_BYPASS and last_read_cycles <= 16)
+                    report "SDRAM cold-read latency regressed" severity failure;
+                if not G_BYPASS then
+                    assert sdram_read_count = commands + 1
+                        report "SDRAM cache line was split into multiple READ commands" severity failure;
+                end if;
+            else
+                assert last_read_cycles <= 21 report "HyperRAM cold-read latency regressed" severity failure;
+            end if;
+            for n in 1 to 15 loop
+                read_word(16#003000# + 2 * n, std_logic_vector(to_unsigned(16#7100# + n, 16)), false);
+            end loop;
+            rd <= '0'; tick;
+            wait for 2 us;
+            if not G_BYPASS then
+                if is_sdram then
+                    assert sdram_read_count = commands + 1
+                        report "SDRAM native burst lost or repeated cache-line words" severity failure;
+                else
+                    assert read_count = commands + 1
+                        report "HyperRAM early restart duplicated a line request" severity failure;
+                end if;
+            end if;
         end procedure;
         variable before_reads, before_writes : natural;
     begin
@@ -340,6 +452,7 @@ begin
         read_word(16#180000#, x"1003");
         dma <= '0';
 
+        measure_line("HyperRAM", false);
         -- The power-on splash is initialized before any QNICE ROM write.
         read_word(16#780000#, x"0007");
         read_word(16#780002#, x"FF00");
@@ -358,14 +471,141 @@ begin
         -- Reload a smaller ROM; the previously populated upper half must mirror again.
         rom_byte(0, x"98"); rom_byte(1, x"76"); wait for 1 us;
         read_word(16#7C0000#, x"9876");
+        if G_SDRAM then
+            -- A live change is ignored until reset. Hold an old read in flight,
+            -- then switch and scrub while reset is still asserted.
+            use_hyperram <= '0';
+            read_word(16#000000#, x"1000");
+            block_hr <= '1';
+            wait until falling_edge(clk);
+            addr <= std_logic_vector(to_unsigned(16#000A00# / 2, addr'length));
+            rd <= '1';
+            for n in 1 to 20 loop tick; end loop;
+            local_reset <= '1'; rd <= '0';
+            scrub <= '1'; scrub_addr <= std_logic_vector(to_unsigned(2, 18)); tick;
+            scrub_addr <= std_logic_vector(to_unsigned(3, 18)); tick;
+            scrub <= '0';
+            for n in 1 to 20 loop tick; end loop;
+            block_hr <= '0';
+            wait for 200 us;
+            local_reset <= '0';
+            wait for 200 us;
+            before_writes := write_count; before_reads := read_count;
+            read_word(16#000004#, x"0000"); read_word(16#000006#, x"0000");
+            wait for 2 us;
+            read_word(16#002200#, x"FFFF");
+            report "SDRAM cold read latency: " & integer'image(last_read_cycles) & " main-clock cycles";
+            read_word(16#002200#, x"FFFF");
+            report "SDRAM repeated read latency: " & integer'image(last_read_cycles) & " main-clock cycles";
+            measure_line("SDRAM", true);
+            for bank in 0 to 6 loop
+                if bank < 4 then
+                    write_word(bank * 16#80000#, std_logic_vector(to_unsigned(16#5000# + bank, 16)));
+                    write_word(bank * 16#80000# + 16#7FFFE#, std_logic_vector(to_unsigned(16#6000# + bank, 16)));
+                else
+                    write_word(16#400000# + (bank - 4) * 16#80000#, std_logic_vector(to_unsigned(16#5000# + bank, 16)));
+                    write_word(16#400000# + (bank - 4) * 16#80000# + 16#7FFFE#, std_logic_vector(to_unsigned(16#6000# + bank, 16)));
+                end if;
+            end loop;
+            write_word(16#1FFFFE#, x"AA00", "10");
+            write_word(16#4FFFFE#, x"00BB", "01");
+            write_word(16#57FFFE#, x"00CC", "01");
+            read_word(16#57FFFE#, x"60CC");
+            write_word(16#57FFFE#, x"DD00", "10");
+            local_reset <= '1'; tick; local_reset <= '0';
+            wait for 200 us;
+            for bank in 0 to 6 loop
+                if bank < 4 then
+                    read_word(bank * 16#80000#, std_logic_vector(to_unsigned(16#5000# + bank, 16)));
+                else
+                    read_word(16#400000# + (bank - 4) * 16#80000#, std_logic_vector(to_unsigned(16#5000# + bank, 16)));
+                end if;
+            end loop;
+            read_word(16#1FFFFE#, x"AA03");
+            read_word(16#4FFFFE#, x"60BB");
+            read_word(16#57FFFE#, x"DDCC");
+            dma <= '1';
+            read_word(16#080000#, x"5001", false);
+            read_word(16#100000#, x"5002", false);
+            read_word(16#180000#, x"5003");
+            dma <= '0';
+            read_word(16#7C0000#, x"9876");
+            assert write_count = before_writes and read_count = before_reads
+                report "SDRAM machine traffic leaked into HyperRAM" severity failure;
+            use_hyperram <= '1';
+            read_word(16#000000#, x"5000");
+            local_reset <= '1'; tick; tick;
+            -- Early restart may leave a fill in flight; hold reset until it drains.
+            wait for 2 us;
+            local_reset <= '0';
+            wait for 200 us;
+            read_word(16#000000#, x"1000");
+            read_word(16#1FFFFE#, x"AA03");
+            read_word(16#4FFFFE#, x"20BB");
+            -- Reapply a startup SDRAM selection after global reset restores HyperRAM.
+            use_hyperram <= '0';
+            local_reset <= '1'; reset <= '1';
+            for n in 1 to 10 loop tick; end loop;
+            reset <= '0';
+            scrub <= '1'; scrub_addr <= std_logic_vector(to_unsigned(2, 18)); tick;
+            scrub_addr <= std_logic_vector(to_unsigned(3, 18)); tick;
+            scrub <= '0';
+            wait for 200 us;
+            local_reset <= '0';
+            wait for 200 us;
+            before_writes := write_count; before_reads := read_count;
+            read_word(16#000000#, x"5000");
+            read_word(16#000004#, x"0000"); read_word(16#000006#, x"0000");
+            read_word(16#500000#, x"5006"); read_word(16#57FFFE#, x"DDCC");
+            write_word(16#4FFFFE#, x"7654");
+            read_word(16#4FFFFE#, x"7654");
+            read_word(16#7C0000#, x"9876");
+            assert write_count = before_writes and read_count = before_reads
+                report "Startup SDRAM selection fell back to HyperRAM" severity failure;
+            report "PASS: SDRAM pin-level model, 3.5 MiB mapping, byte lanes, burst adapter, DMA, ROM isolation and reset-only switching";
+        end if;
         report "PASS: HyperRAM mapping (2 MB Chip + 1 MB Slow), byte lanes, cache/bypass, CDC, arbitration, reset/scrub and ROM sizing";
         finish;
     end process;
     process
     begin
-        wait for 3 ms;
+        wait for 5 ms;
         assert false report "Testbench watchdog expired" severity failure;
     end process;
+end architecture;
+
+entity sdram_memory_tb is
+end entity;
+architecture test of sdram_memory_tb is
+begin
+    testbench : entity work.hyperram_memory_tb generic map (G_SDRAM => true);
+end architecture;
+
+entity sdram_memory_bypass_tb is
+end entity;
+architecture test of sdram_memory_bypass_tb is
+begin
+    testbench : entity work.hyperram_memory_tb generic map (G_SDRAM => true, G_BYPASS => true);
+end architecture;
+
+entity sdram_memory_fast_data_tb is
+end entity;
+architecture test of sdram_memory_fast_data_tb is
+begin
+    testbench : entity work.hyperram_memory_tb
+        generic map (G_SDRAM => true, G_SDRAM_DATA_DELAY => 2.2 ns,
+                     G_SDRAM_CLOCK_DELAY => 1.146 ns, G_SDRAM_INPUT_DELAY => 0.253 ns,
+                     G_SDRAM_SAMPLE_SKEW => 0.5 ns);
+end architecture;
+
+entity sdram_memory_bypass_fast_data_tb is
+end entity;
+architecture test of sdram_memory_bypass_fast_data_tb is
+begin
+    testbench : entity work.hyperram_memory_tb
+        generic map (G_SDRAM => true, G_BYPASS => true, G_SDRAM_DATA_DELAY => 2.2 ns,
+                     G_SDRAM_CLOCK_DELAY => 1.146 ns, G_SDRAM_INPUT_DELAY => 0.253 ns,
+                     G_SDRAM_SAMPLE_SKEW => 0.5 ns);
 end architecture;
 
 entity hyperram_memory_bypass_tb is

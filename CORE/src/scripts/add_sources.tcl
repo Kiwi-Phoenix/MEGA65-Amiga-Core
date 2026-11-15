@@ -277,7 +277,15 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/vhdl/adf_mount_wrapper.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/memory/avm_cache.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/bram.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/memory_profile.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_ram_xpm.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram_clock.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/avm_sdram_bridge.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram/sdram.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram/axi_fifo_small.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/sdram/sdram.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/sdram/axi_fifo_small.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram_pkg.vhd"] \
 
 ]
 add_files -norecurse -fileset $obj $files
@@ -295,7 +303,6 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/chip_ram_cache3.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Amiga_ROM.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/ramctrl_hyperram.vhd"] \
-
 ]
 add_files -norecurse -fileset $obj $files
 foreach f $files {
@@ -408,8 +415,9 @@ foreach f $files {
 set files [list \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Globals_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Debug_pkg.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \	
-
+	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/pkg/Mega_Board_pkg_$BOARD.vhd"] \
+	
 ]
 add_files -norecurse -fileset $obj $files
 foreach f $files {
@@ -422,6 +430,8 @@ foreach f $files {
 add_files -fileset constrs_1 "${origin_dir}/CORE/src/constraints/MEGA65-$BOARD.xdc"
 add_files -fileset constrs_1 "${origin_dir}/CORE/src/constraints/common.xdc"
 add_files -fileset constrs_1 "${origin_dir}/CORE/src/constraints/CORE.xdc"
+add_files -fileset constrs_1 "${origin_dir}/CORE/src/constraints/SDRAM.xdc"
+set_property IS_ENABLED [expr {$BOARD ne "R3"}] [get_files "${origin_dir}/CORE/src/constraints/SDRAM.xdc"]
 
 
 update_compile_order -fileset sources_1

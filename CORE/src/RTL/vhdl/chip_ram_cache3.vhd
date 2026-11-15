@@ -41,7 +41,8 @@ entity chip_ram_cache3 is
         mem_din          : out std_logic_vector(15 downto 0);
         mem_dout         : in  std_logic_vector(15 downto 0);
         mem_rd_valid     : in  std_logic;
-        mem_busy         : in  std_logic
+        mem_busy         : in  std_logic;
+        trace_o          : out std_logic_vector(95 downto 0) := (others => '0')
     );
 end entity;
 
@@ -78,6 +79,13 @@ architecture rtl of chip_ram_cache3 is
     attribute ram_style of val_array_1     : signal is "distributed";
     attribute ram_style of lru_array       : signal is "distributed";
 
+    -- Avoid duplicated folded ADDR15 nets in Vivado's dedicated RAM cascades.
+    attribute cascade_height : integer;
+    attribute cascade_height of cache_data_lo_0 : signal is 1;
+    attribute cascade_height of cache_data_hi_0 : signal is 1;
+    attribute cascade_height of cache_data_lo_1 : signal is 1;
+    attribute cascade_height of cache_data_hi_1 : signal is 1;
+
     alias req_tag    : std_logic_vector(TAG_W-1 downto 0) is
         chip_addr(WORD_ADDR_W-1 downto WORD_ADDR_W-TAG_W);
     alias req_idx    : std_logic_vector(SET_W-1 downto 0) is
@@ -113,19 +121,47 @@ architecture rtl of chip_ram_cache3 is
     signal miss_tag    : std_logic_vector(TAG_W-1 downto 0) := (others => '0');
     signal miss_idx    : integer range 0 to NUM_SETS-1 := 0;
     signal miss_way    : std_logic := '0';
-    signal miss_offset : integer range 0 to LINE_SIZE-1 := 0;
     signal fetch_dout  : std_logic_vector(15 downto 0) := (others => '0');
-    signal fetch_valid : std_logic := '0';
     signal bypass_addr : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
     signal bypass_dirty : std_logic := '0';
+    signal fill_ready : std_logic;
 
 begin
+
+    trace_o(23 downto 0) <= std_logic_vector(resize(unsigned(chip_addr), 24));
+    trace_o(47 downto 24) <= std_logic_vector(resize(unsigned(miss_addr), 24));
+    trace_o(71 downto 48) <= std_logic_vector(resize(unsigned(cache_q_addr), 24));
+    trace_o(79 downto 72) <= std_logic_vector(resize(recv_cnt, 8));
+    trace_o(82 downto 80) <= std_logic_vector(to_unsigned(state_t'pos(state), 3));
+    trace_o(83) <= hit_comb;
+    trace_o(84) <= hit_ready;
+    trace_o(85) <= fill_ready;
+    trace_o(86) <= cache_q_valid;
+    trace_o(87) <= '1' when chip_addr(WORD_ADDR_W-1 downto LINE_OFFSET_W) =
+                               miss_addr(WORD_ADDR_W-1 downto LINE_OFFSET_W) else '0';
+    trace_o(88) <= '1' when offset_int < to_integer(recv_cnt) else '0';
+    trace_o(89) <= chip_req;
+    trace_o(90) <= chip_rd;
+    trace_o(92 downto 91) <= chip_we;
+    trace_o(93) <= cache_bypass;
+    trace_o(94) <= mem_rd_valid;
+    trace_o(95) <= mem_busy;
 
     assert INDEX_W >= 2
         report "chip_ram_cache3 requires INDEX_W >= 2 for two-way associativity"
         severity failure;
 
-    idx_int    <= to_integer(unsigned(req_idx));
+    -- Spread power-of-two DMA strides without discarding any tag bits.
+    p_set_index : process(req_idx, req_tag)
+        variable folded : unsigned(SET_W-1 downto 0);
+    begin
+        folded := unsigned(req_idx);
+        for n in 0 to TAG_W-1 loop
+            folded(SET_W-1-(n mod SET_W)) :=
+                folded(SET_W-1-(n mod SET_W)) xor req_tag(TAG_W-1-n);
+        end loop;
+        idx_int <= to_integer(folded);
+    end process;
     offset_int <= to_integer(unsigned(req_offset));
     flat_index <= idx_int * LINE_SIZE + offset_int;
 
@@ -188,12 +224,19 @@ begin
     hit_ready <= '1' when cache_bypass = '0' and bypass_dirty = '0' and
                               hit_comb = '1' and cache_q_valid = '1' and cache_q_addr = chip_addr else '0';
 
-    chip_hit <= '0' when fetch_valid = '1'
-                else '1' when state = ST_HIT_RESPONSE and chip_rd = '1'
+    -- Restart reads from committed fill words; writes and unrelated misses still wait.
+    fill_ready <= '1' when state = ST_WAIT_DATA and cache_bypass = '0' and
+                           chip_addr(WORD_ADDR_W-1 downto LINE_OFFSET_W) =
+                           miss_addr(WORD_ADDR_W-1 downto LINE_OFFSET_W) and
+                           offset_int < to_integer(recv_cnt) and
+                           cache_q_valid = '1' and cache_q_addr = chip_addr else '0';
+
+    chip_hit <= '1' when state = ST_HIT_RESPONSE and chip_rd = '1'
                 else hit_ready when state = ST_IDLE and chip_req = '1' and chip_rd = '1'
                 else '0';
 
-    chip_dout <= fetch_dout when fetch_valid = '1'
+    chip_dout <= cache_q_hi_1 & cache_q_lo_1 when fill_ready = '1' and miss_way = '1'
+                  else cache_q_hi_0 & cache_q_lo_0 when fill_ready = '1'
                   else cache_q_hi_1 & cache_q_lo_1 when hit_way = '1' and state = ST_HIT_RESPONSE
                   else cache_q_hi_0 & cache_q_lo_0 when state = ST_HIT_RESPONSE
                   else cache_q_hi_1 & cache_q_lo_1 when hit_way = '1' and state = ST_IDLE and chip_req = '1' and chip_rd = '1' and hit_ready = '1'
@@ -203,7 +246,7 @@ begin
     chip_waitrequest <= '1' when chip_we /= "00" and
                                  (mem_busy = '1' or
                                   (state /= ST_IDLE and state /= ST_INVALIDATE))
-                        else '0' when state = ST_HIT_RESPONSE or fetch_valid = '1'
+                        else '0' when state = ST_HIT_RESPONSE or fill_ready = '1'
                         else '0' when state = ST_BYPASS_RESPONSE and chip_addr = bypass_addr
                         else '0' when state = ST_IDLE and hit_ready = '1'
                         else '1' when state = ST_WAIT_DATA or state = ST_BYPASS_WAIT or
@@ -212,10 +255,10 @@ begin
                         else '0';
 
     chip_valid <= '0' when chip_we /= "00"
+                  else '1' when fill_ready = '1' and chip_req = '1' and chip_rd = '1'
                   else '1' when state = ST_HIT_RESPONSE and chip_rd = '1'
                   else '1' when state = ST_BYPASS_RESPONSE and chip_rd = '1' and chip_addr = bypass_addr
                   else '1' when state = ST_IDLE and chip_req = '1' and chip_rd = '1' and hit_ready = '1'
-                  else fetch_valid when chip_rd = '1'
                   else '0';
 
     mem_we   <= chip_we when state = ST_IDLE or state = ST_INVALIDATE else "00";
@@ -226,7 +269,6 @@ begin
     begin
         if rising_edge(clk) then
             mem_rd      <= '0';
-            fetch_valid <= '0';
 
             if reset = '1' then
                 val_array_0(clear_idx) <= '0';
@@ -285,7 +327,6 @@ begin
                             miss_addr   <= chip_addr;
                             miss_tag    <= req_tag;
                             miss_idx    <= idx_int;
-                            miss_offset <= offset_int;
                             if val_array_0(idx_int) = '0' then
                                 miss_way <= '0';
                             elsif val_array_1(idx_int) = '0' then
@@ -312,10 +353,6 @@ begin
 
                     when ST_WAIT_DATA =>
                         if mem_rd_valid = '1' then
-                            if to_integer(recv_cnt) = miss_offset then
-                                fetch_dout <= mem_dout;
-                            end if;
-
                             if recv_cnt = LINE_SIZE - 1 then
                                 if miss_way = '0' then
                                     val_array_0(miss_idx) <= '1';
@@ -325,7 +362,6 @@ begin
                                     tag_array_1(miss_idx) <= miss_tag;
                                 end if;
                                 lru_array(miss_idx) <= not miss_way;
-                                fetch_valid         <= '1';
                                 state               <= ST_IDLE;
                             else
                                 recv_cnt <= recv_cnt + 1;

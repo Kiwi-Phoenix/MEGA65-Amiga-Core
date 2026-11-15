@@ -68,8 +68,8 @@ module minimig_bank_mapping_tb;
             end
         end
         dma = 0;
-        // SS=00/01/10 exposes zero/one/two Slow banks; the third stays disabled.
-        for (ss = 0; ss < 3; ss = ss + 1) begin
+        // SS=00/01/10/11 exposes zero/one/two/three Slow banks.
+        for (ss = 0; ss < 4; ss = ss + 1) begin
             config_bits = (ss << 2) | 3;
             for (block_index = 0; block_index < 3; block_index = block_index + 1) begin
                 cpu_address = ('hC00000 + block_index * 'h80000) >> 1;
@@ -86,7 +86,7 @@ module minimig_bank_mapping_tb;
         check_address('h780000, 1);
         cpu_address = 'hFFFFFE >> 1;
         check_address('h7FFFFE, 1);
-        $display("PASS: real Gary/bankmapper/SRAM bridge covers 2 MB Chip, 1 MB Slow, smaller configurations and ROM overlay");
+        $display("PASS: real Gary/bankmapper/SRAM bridge covers 2 MB Chip, 1.5 MB Slow, smaller configurations and ROM overlay");
         $finish;
     end
 endmodule

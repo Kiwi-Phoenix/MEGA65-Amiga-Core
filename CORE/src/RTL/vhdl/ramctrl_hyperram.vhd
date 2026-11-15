@@ -22,6 +22,7 @@ entity ramctrl_hyperram is
         sys_dout                : out std_logic_vector(15 downto 0);
         sys_rd_valid            : out std_logic;
         sys_busy                : out std_logic;
+        write_accepted_o        : out std_logic;
         hr_clk_i                : in std_logic;
         hr_rst_i                : in std_logic;
         hr_avm_write_o          : out std_logic;
@@ -49,19 +50,23 @@ architecture rtl of ramctrl_hyperram is
     signal last_write_data : std_logic_vector(15 downto 0) := (others => '0');
     signal last_write_be : std_logic_vector(1 downto 0) := "00";
 begin
-    -- Reads arrive as one-clock pulses. Latch them before presenting a held Avalon request.
-    fifo_read <= read_pending and not sys_reset_i;
+    -- Present a read pulse immediately; retain it only if the FIFO is full.
+    fifo_read <= (sys_rd or read_pending) and not sys_reset_i;
     fifo_write <= '1' when sys_reset_i = '0' and sys_rd = '0' and
                           read_pending = '0' and read_outstanding = 0 and sys_we /= "00" and
                           (write_seen = '0' or sys_addr /= last_write_addr or
                            sys_din /= last_write_data or sys_we /= last_write_be) else '0';
     request_address <= std_logic_vector(unsigned(G_BASE_ADDRESS) + resize(unsigned(read_addr), 32))
                        when read_pending = '1' else
+                       std_logic_vector(unsigned(G_BASE_ADDRESS) + resize(unsigned(sys_rd_addr), 32))
+                       when sys_rd = '1' else
                        std_logic_vector(unsigned(G_BASE_ADDRESS) + resize(unsigned(sys_addr), 32));
     sys_busy <= '1' when sys_reset_i = '1' or sys_rd = '1' or
                          read_pending = '1' or read_outstanding /= 0 else fifo_waitrequest;
     sys_rd_valid <= fifo_valid;
-    fifo_burstcount <= read_burstcount when read_pending = '1' else x"01";
+    write_accepted_o <= fifo_write and not fifo_waitrequest;
+    fifo_burstcount <= read_burstcount when read_pending = '1' else
+                      sys_rd_burstcount when sys_rd = '1' else x"01";
 
     process(sysclk)
     begin
@@ -79,13 +84,13 @@ begin
                         report "Machine RAM read burst exceeds CDC response FIFO capacity" severity failure;
                     read_addr <= sys_rd_addr;
                     read_burstcount <= sys_rd_burstcount;
-                    read_pending <= '1';
+                    read_pending <= fifo_waitrequest;
                 elsif fifo_read = '1' and fifo_waitrequest = '0' then
                     read_pending <= '0';
                 end if;
 
                 if fifo_read = '1' and fifo_waitrequest = '0' then
-                    read_outstanding <= to_integer(unsigned(read_burstcount));
+                    read_outstanding <= to_integer(unsigned(fifo_burstcount));
                 elsif fifo_valid = '1' then
                     assert read_outstanding /= 0
                         report "Machine RAM received an unexpected read response" severity failure;

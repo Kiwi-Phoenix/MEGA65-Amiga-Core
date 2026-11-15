@@ -36,7 +36,7 @@ try {
         -i (Join-Path $repo 'CORE\src\RTL\tg68k') @verilog
     if ($LASTEXITCODE -ne 0) { throw 'CPU Verilog analysis failed' }
     foreach ($top in @('cpu_wrapper_boot_tb', 'cpu_wrapper_stall_boot_tb')) {
-        & (Join-Path $VivadoBin 'xelab.bat') --relax $top -s $top
+        & (Join-Path $VivadoBin 'xelab.bat') -mt 4 --relax $top -s $top
         if ($LASTEXITCODE -ne 0) { throw "CPU elaboration failed ($top)" }
         & (Join-Path $VivadoBin 'xsim.bat') $top -runall -log "$top.log"
         if ($LASTEXITCODE -ne 0) { throw "CPU simulation failed ($top)" }
@@ -47,7 +47,7 @@ try {
     if ($IncludeSplash) {
         & (Join-Path $VivadoBin 'xvlog.bat') --sv --relax (Join-Path $repo 'CORE\src\tests\splash_cpu_tb.sv')
         if ($LASTEXITCODE -ne 0) { throw 'Splash CPU analysis failed' }
-        & (Join-Path $VivadoBin 'xelab.bat') --relax splash_cpu_tb -s splash_cpu_tb
+        & (Join-Path $VivadoBin 'xelab.bat') -mt 4 --relax splash_cpu_tb -s splash_cpu_tb
         if ($LASTEXITCODE -ne 0) { throw 'Splash CPU elaboration failed' }
         & (Join-Path $VivadoBin 'xsim.bat') splash_cpu_tb -runall -log splash_cpu_tb.log *> splash_cpu_tb.console.log
         if ($LASTEXITCODE -ne 0 -or
