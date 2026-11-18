@@ -12,7 +12,11 @@ architecture test of memory_profile_tb is
     signal data : std_logic_vector(21 * 8 - 1 downto 0);
     signal burst : std_logic_vector(7 downto 0) := x"10";
     signal trace : std_logic_vector(127 downto 0) := (others => '0');
-    signal triggers : std_logic_vector(3 downto 0);
+    signal triggers : std_logic_vector(6 downto 0);
+    signal owner : std_logic_vector(4 downto 0) := (others => '0');
+    signal audio_requests : std_logic_vector(7 downto 0) := (others => '0');
+    signal owner_data : std_logic_vector(8 * 8 - 1 downto 0);
+    signal owner_trace : std_logic_vector(543 downto 0);
     signal expected_cpu, expected_dma, expected_read, expected_write : natural := 0;
 begin
     clk <= not clk after 5 ns;
@@ -31,7 +35,9 @@ begin
             request_i => request, burst_i => burst, valid_i => valid,
             busy_i => busy, write_accepted_i => accepted,
             hyperram_i => '0', bypass_i => '0', counters_o => data, sample_o => tick_out,
-            trace_i => trace, trigger_o => triggers
+            trace_i => trace, trigger_o => triggers,
+            owner_i => owner, audio_requests_i => audio_requests,
+            owner_counters_o => owner_data, trace_o => owner_trace
         );
     process(clk)
     begin
@@ -127,21 +133,58 @@ begin
         trace(82 downto 80) <= "011"; trace(90) <= '1'; trace(87) <= '1';
         while held /= '1' loop tick; end loop;
         wait for 1 ns;
-        assert triggers = "1001" report "Missing critical-word/DMA trigger" severity failure;
+        assert triggers(3 downto 0) = "1001" report "Missing critical-word/DMA trigger" severity failure;
         trace(88) <= '1'; wait for 1 ns;
-        assert triggers = "1000" report "Committed word incorrectly triggers critical wait" severity failure;
+        assert triggers(3 downto 0) = "1000" report "Committed word incorrectly triggers critical wait" severity failure;
         trace(87) <= '0'; wait for 1 ns;
-        assert triggers = "1010" report "Missing other-line/DMA trigger" severity failure;
+        assert triggers(3 downto 0) = "1010" report "Missing other-line/DMA trigger" severity failure;
         rd <= '0'; trace(90) <= '0'; wait for 1 ns;
-        assert triggers = "0100" report "Missing no-strobe fill-hold trigger" severity failure;
+        assert triggers(3 downto 0) = "0100" report "Missing no-strobe fill-hold trigger" severity failure;
         wr <= '1'; wait for 1 ns;
-        assert triggers = "0000" report "Write classified as a no-strobe hold" severity failure;
+        assert triggers(3 downto 0) = "0000" report "Write classified as a no-strobe hold" severity failure;
         wr <= '0'; active <= '0'; wait for 1 ns;
-        assert triggers = "0000" report "Inactive core triggered read trace" severity failure;
+        assert triggers = "0000000" report "Inactive core triggered read trace" severity failure;
         active <= '1'; trace(82 downto 80) <= "001"; wait for 1 ns;
-        assert triggers = "0000" report "Idle cache triggered fill trace" severity failure;
+        assert triggers(3 downto 0) = "0000" report "Idle cache triggered fill trace" severity failure;
         trace(82 downto 80) <= "011"; reset <= '1'; wait for 1 ns;
-        assert triggers = "0000" report "Framework reset triggered read trace" severity failure;
+        assert triggers = "0000000" report "Framework reset triggered read trace" severity failure;
+        tick;
+        reset <= '0'; active <= '1'; owner <= "00100"; dma <= '1';
+        rd <= '1'; trace(90) <= '1'; trace(87) <= '0'; burst <= x"10";
+        audio_requests <= x"24";
+        tick;
+        -- The cache registers a bitplane miss; the next bus owner is audio channel 2.
+        owner <= "10011"; request <= '1';
+        tick; request <= '0';
+        assert owner_trace(137 downto 133) = "00100" and owner_trace(138) = '1'
+            report "Fill attributed to current owner instead of initiating owner" severity failure;
+        assert owner_trace(132 downto 128) = "10011" and owner_trace(146 downto 139) = x"24"
+            report "Current audio channel or Paula request vectors lost" severity failure;
+        assert owner_trace(148 downto 147) = "11" and triggers(6 downto 4) = "111"
+            report "Audio held behind a non-audio fill did not trigger" severity failure;
+        tick; tick; tick;
+        assert unsigned(owner_data(31 downto 24)) = 3
+            report "Audio-owned held cycles were not counted exactly" severity failure;
+        assert unsigned(owner_trace(351 downto 304)) = 3
+            report "Owner held counter missing from sampled trace" severity failure;
+        owner <= "00100"; tick; tick;
+        assert unsigned(owner_data(39 downto 32)) = 2 and
+               unsigned(owner_data(31 downto 24)) = 3
+            report "Current-owner counters followed fill owner or missed owner change" severity failure;
+        active <= '0'; tick;
+        assert owner_trace(149 downto 147) = "000" and triggers(6 downto 4) = "000" and
+               unsigned(owner_data(39 downto 32)) = 2
+            report "Inactive core counted or triggered owner holds" severity failure;
+        active <= '1'; valid <= '1';
+        for n in 1 to 16 loop tick; end loop;
+        valid <= '0';
+        assert owner_trace(138) = '0'
+            report "Fill ownership remained pending after final word" severity failure;
+        assert owner_trace(148) = '0' and triggers(5) = '0'
+            report "Stale fill ownership triggered audio-other-fill" severity failure;
+        reset <= '1'; tick;
+        assert unsigned(owner_data) = 0 and owner_trace(138) = '0'
+            report "Reset failed to clear requester attribution" severity failure;
         report "PASS: memory profile counts actual holds, owner changes, gapped bursts, accepted writes and wrap-safe latency";
         finish;
     end process;

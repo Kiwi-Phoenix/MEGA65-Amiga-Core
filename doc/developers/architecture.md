@@ -197,8 +197,14 @@ production geometry, `set = word_address[15:4] XOR (word_address[20:16] << 7)`.
 This separates the three power-of-two-strided DMA streams observed in hardware.
 Full tags, physical backend addresses, 256 KiB capacity and the chipset hold
 equation are unchanged. The shared cache applies this mapping to both backends.
-The [profiling guide](memory-profile.md#folded-index-experiment) records the
-regression results and hardware qualification status.
+The R6 demo run shows a user-reported visual/audio improvement. A follow-up
+counter capture shows held time falling from 5.415% to 1.454% and line fills
+by 72.4% over approximately matched 26-second heavy-DMA windows, without
+changing backend latency. Cold/warm boots and 135 rounds of combined Chip/Slow
+RAM diagnostics passed on R6 using ROM 1.3 at 0.5 MB per RAM; separate Chip
+(15-round) and Slow (18-round) diagnostics also passed. See the
+[profiling guide](memory-profile.md#folded-index-experiment) for detailed
+results and capture-alignment caveats.
 
 With the same isolated, line-start read stimulus, simulation improves SDRAM
 from 58 to 15 main-clock cycles and the contended/stalled HyperRAM model from
@@ -209,10 +215,11 @@ or stall-free chipset guarantees. The focused cache test withholds the fill
 tail to verify early restart, held reads, unfilled/unrelated addresses and a
 partial write stalled until completion. Keep the chipset hold mechanism enabled.
 
-Optional [JTAG stall profiling](memory-profile.md) measures the remaining
-heavy-DMA differences without interrupting firmware/floppy service. It is
-disabled by default and belongs in a separate, independently timing-qualified
-profiling build; it does not increase the cache or change the RAM clocks.
+The shared cache serves ready reads to a different set during a line fill.
+Same-set hits still wait to avoid exposing a partially overwritten victim.
+The active build contains no memory profiler or ILA. See the [R6 tuning
+results and archived JTAG instrumentation](memory-profile.md) for the
+hardware comparisons and how to reproduce them in an isolated build.
 
 The copyrighted Kickstart ROM is not part of the core. The ROM XPM is
 initialized with an original splash program. The QNICE firmware stages

@@ -1,22 +1,75 @@
 # Memory stall profiling
 
-The optional `G_MEMORY_PROFILE` generic on `MEGA65_Core` enables main-clock
-counters for the shared Chip/Slow RAM path. Its default is `false`; normal
-builds contain neither the counters nor an ILA. Kickstart, cache size, clocks,
-memory arbitration and the actual chipset hold equation are unchanged.
-No QNICE monitor access or firmware changes are needed during measurement.
+The active build uses folded indexing and different-set hit-under-fill
+on both memory backends, with no memory profiler or ILA. The
+[profiling snapshot](../../CORE/src/archive/memory-profiling-2026-11-18/README.md)
+preserves the original modules, probe helpers and tests. The procedures
+below refer to that snapshot and the isolated R6 comparison builds, not
+the current active tree.
+
+## R6 tuning results at a glance
+
+Hardware run: Kickstart 1.3, 512 KiB Chip RAM + 512 KiB Slow RAM, using
+`Desire-BaconofHoper.adf`. Held time is the share of active main-clock cycles
+with the actual chipset hold asserted. These are measurements from the
+profiling images, not from a new build of the cleaned tree.
+
+| Metric | SDRAM linear index | SDRAM folded | SDRAM tuned | HyperRAM folded | HyperRAM tuned |
+|---|---:|---:|---:|---:|---:|
+| Whole capture (~76 s), held | 1.94% | 0.60% | 0.57% | 0.70% | 0.66% |
+| Peak ~1 s, held | 20.70% | 2.48% | 2.44% | 2.82% | 2.78% |
+| Peak ~5 s, held | 11.67% | 1.95% | 1.85% | 2.27% | 2.17% |
+| Workload-aligned heavy DMA (~26 s), held | 5.415% | 1.454% | **1.391%** | 1.6955% | **1.6316%** |
+| Line fills in that heavy-DMA window | 1,732,948 | 478,620 | 478,730 | 478,689 | 478,431 |
+| Whole-capture completed line fills | 1,804,079 | 571,255 | 571,222 | 571,549 | 558,155 |
+| Whole-capture mean first / last word (main clocks) | 11.59 / 26.59 | 11.54 / 26.54 | 11.55 / 26.55 | 15.44 / 30.44 | 15.44 / 30.44 |
+
+Tuned means folded indexing plus hit-under-fill. Folded indexing reduced
+SDRAM heavy-DMA holds by 73.2% and line fills by 72.4%. Hit-under-fill
+then cut another 4.30% off the remaining SDRAM holds and 3.77% off the
+remaining HyperRAM holds, with essentially unchanged matched-window fill
+counts and response latency.
+
+Capture order in the table: `iladata.csv`, `cache-index-profile-350.csv`,
+`sdram-hit-under-fill-profile.csv`, `hyperram-owner-profile.csv`, and
+`hyperram-hit-under-fill-profile.csv`. Whole-capture and short-peak figures
+describe each recording independently; the heavy-DMA comparisons were
+workload-aligned separately for each backend, not frame-locked. The 1.5%
+threshold applies to the SDRAM heavy-DMA window, not to HyperRAM's result
+or to every shorter interval.
+
+| Hardware check | SDRAM folded | SDRAM tuned | HyperRAM folded | HyperRAM tuned |
+|---|---|---|---|---|
+| Boot and reset | Cold/warm passed | Boot and cold/warm reset passed | Cold/warm passed | Demo ran; separate cold/warm qualification not reported |
+| Error-free diagnostic rounds | 135 combined, 15 Chip, 18 Slow | 22 reported | 130 combined, 20 Chip, 27 Slow | Extended diagnostics not reported |
+| Listening check | Improvement over linear index | No noticeable drop in sound quality | Initially indistinguishable from SDRAM in the demo; slight slowdown later noted on external RAM under heavy DMA | Sound improved; difficult to distinguish from BRAM |
+
+The cleaned source passed nine Vivado simulation snapshots, including
+cache and bank mapping, HyperRAM with/without cache, and both SDRAM
+timing corners with/without cache. Full routed timing and hardware QA of
+the cleaned build, including the OSM configuration matrix, are separate
+from the profiling results.
+
+## Archived profiling procedure
+
+The archived `G_MEMORY_PROFILE` generic on `MEGA65_Core` enables
+main-clock counters for the shared Chip/Slow RAM path. The default in
+that snapshot is `false`. No QNICE monitor access or firmware changes
+were needed during measurement.
 
 The counters observe `Amiga_Clk`'s actual hold, not every asserted memory
 `waitrequest`. CPU/DMA means the bus owner **during the stall**, not necessarily
 the requester responsible for the outstanding cache fill.
 
-## Profiling build
+### Profiling build
 
 [Vivado BASIC](https://www.amd.com/en/products/software/adaptive-socs-and-fpgas/vivado/vivado-buy.html)
 supports one ILA with up to five probes, each up to 1024 bits. This design
 uses the supported IP-catalog flow with five probes: 1008 counter bits,
-eight status bits, one sampling tick, a 128-bit transaction trace and four
-trigger flags. The original counter-only image used the first three probes.
+eight status bits, one sampling tick, a 544-bit transaction/owner trace and
+seven trigger flags. The original counter-only image used the first three
+probes; the earlier read-trace images had a 128-bit probe 3. The extended
+layout requires regenerated ILA IP and a newly matched BIT/LTX pair.
 The legacy `create_debug_core`
 netlist-insertion command is rejected by the installed BASIC license.
 
@@ -156,7 +209,7 @@ unnecessary hold or the original owner of the outstanding fill.
 
 ### Transaction trace map
 
-Probe 3 (`prof_trace[127:0]`) is sampled on the same rising main-clock edge
+Probe 3's original low 128 bits are sampled on the same rising main-clock edge
 as the counters/status; it is not delayed by an extra diagnostic register.
 Addresses are normalized **word addresses**, not 68000 byte addresses.
 The three 24-bit cache address fields contain zero-extended 21-bit addresses
@@ -189,7 +242,7 @@ cache state, not as independent validity indications.
 | 124, 125, 126 | Amiga active / actual hold / DMA owner |
 | 127 | Cold-boot scrub active |
 
-Probe 4 (`prof_trigger[3:0]`) contains the four trigger flags above.
+Probe 4 (`prof_trigger`) contains the four trigger flags above in bits 3:0.
 A fill-held read to another line with bit 83 asserted is particularly useful:
 it distinguishes an otherwise tag-matching address from another cache miss.
 The tag match alone does not establish a safe hit: a replacement way can
@@ -379,32 +432,117 @@ CDC bus-skew checks pass. The exported five-probe LTX has the expected
 1008/8/1/128/4 widths, names, types and descending packed-bit ordering.
 The previous three hardware images remain unchanged.
 
-Hardware testing is still pending. This change targets redundant fills;
-other-line fill-tail blocking remains unchanged. No hardware stall reduction
-is claimed until a matching demo capture is compared with the baseline.
+The R6 image has now run the demo on hardware; the user reports a large
+visual and audio improvement. The counter capture below confirms lower
+observed stalls. This change targets redundant fills; other-line fill-tail
+blocking remains unchanged.
 
-### Hardware comparison
+### R6 folded-index hardware capture (2026-11-16)
 
-1. Program `SDRAM-R6-125MHz-cache-index.bit` with its matching LTX at 6 MHz
-   JTAG. Keep the previous images for A/B comparison.
-2. Confirm cold/warm boot and run a RAM diagnostic with the same ROM and
-   memory settings.
-3. Run `Desire-BaconofHoper.adf` and compare the horizontal-tube scene.
-4. Source the capture helper as above and arm the **counter capture at 3:50**:
+The supplied `cache-index-profile.csv` contains 1024 consecutive samples,
+with its trigger at sample 0, the sampling tick asserted throughout and
+exactly `2^21` elapsed and active cycles between samples. Counters are
+monotonic; all sampled status values select SDRAM, cache enabled and no
+local reset. The nominal capture duration is 75.608 seconds.
 
-   ```tcl
-   capture_memory_profile {D:\Retro\Data Capture\cache-index-profile.csv}
-   ```
+**Alignment limitation:** the user confirms this capture was armed **during
+the tube scene**. The baseline tube scene began about 18 seconds after its
+trigger. These are therefore different demo windows, and the new capture
+may omit the beginning of that scene. Peak values below are maxima within
+each supplied capture, not a phase-aligned scene benchmark. Whole-capture
+totals must not be used to claim an exact workload speedup.
 
-Use an existing output directory and a new filename. This is the approximately
-76-second capture, not one of the instantaneous raw read-stall triggers.
-Return the CSV with the arming time and any visible differences. Compare
-held-cycle percentages and issued fills over matching scene windows; raw
-trigger-selected snapshot counts are not workload averages.
+| Measurement | Linear-index baseline | Folded index |
+|---|---:|---:|
+| Whole-capture held time | 1.937% | 0.648% |
+| Whole-capture CPU-owned held time | 0.506% | 0.324% |
+| Whole-capture DMA-owned held time | 1.432% | 0.324% |
+| Worst 1.035-second window | 20.702% | 2.466% |
+| Worst 5.026-second window | 11.672% | 1.950% |
+| Completed 16-word reads | 1,804,079 | 619,367 |
+| Mean first response, main clocks | 11.595 | 11.543 |
+| Mean last response, main clocks | 26.595 | 26.543 |
 
-## Regression
+The new one-second peak occurs 4.435-5.469 seconds after its trigger; its
+five-second peak occurs at 10.717-15.742 seconds. Observed peak held time is
+about 88% and 83% lower respectively, subject to the alignment limitation.
+Backend first/full latency is essentially unchanged, consistent with
+reducing redundant fills rather than accelerating SDRAM.
 
-`CORE\src\tests\run_hyperram_tests.ps1 -IncludeSdram` includes a focused profiler
+The new capture returns exactly 9,909,872 words for its 619,367 complete
+line reads, with no bypass reads and no outstanding reads at either endpoint.
+Summed last-response latency exceeds summed first-response latency by exactly
+15 cycles per line, consistent with consecutive word returns without gaps.
+The cumulative first/full latency maxima remain 14/29 clocks at both endpoints;
+these are not newly observed interval maxima.
+
+The new capture contains 13,903,560 held clocks: 9,624,807 with a read strobe,
+65,185 with a write strobe and 4,213,568 with neither. Residual holds are not
+proof that the authentic hold equation should be changed.
+
+Capture SHA256:
+`059106A81F742D564D72E63C3F1868003E15E25EDBDD1ABA392709817FA10329`.
+The follow-up capture below covers the heavy-DMA section after repeating the
+requested 3:50 arming procedure; no additional RTL change was required.
+
+### Follow-up capture armed at 3:50 (2026-11-16)
+
+The supplied `cache-index-profile-350.csv` passes the same 1024-sample
+cadence, active/reset/backend, monotonic-counter and trigger checks. The
+capture lasts 75.608 nominal seconds and includes the heavy-DMA section.
+Both comparisons use the existing baseline and the same folded-index image.
+
+| Measurement | Linear-index baseline | Folded index | Reduction |
+|---|---:|---:|---:|
+| Whole-capture held time | 1.937% | 0.596% | 69.2% |
+| Held time, 17.812-43.828 s after trigger | 5.415% | 1.454% | 73.2% |
+| Line fills in that 26.016-second window | 1,732,948 | 478,620 | 72.4% |
+| Worst 1.035-second held time | 20.702% | 2.475% | 88.0% |
+| Worst 5.026-second held time | 11.672% | 1.951% | 83.3% |
+| Whole-capture completed line reads | 1,804,079 | 571,255 | 68.3% |
+| Mean first response, main clocks | 11.595 | 11.543 | |
+| Mean last response, main clocks | 26.595 | 26.543 | |
+
+The 26.016-second comparison uses identical sample boundaries, 241-593,
+in each capture. It is also the worst window of that duration in both.
+The demo was manually timed, not frame-locked, so these are approximately
+matched workload windows rather than identical bus transactions.
+Peak one/five-second windows are selected independently in each capture:
+the new peaks occur at 26.164-27.198 s and 32.446-37.472 s after its trigger.
+The reductions describe **held-cycle fractions and fill counts**, not an
+equivalent percentage increase in overall demo speed.
+
+The new capture returns exactly 9,140,080 words for 571,255 completed
+16-word reads, with no bypass reads or outstanding reads at either endpoint.
+Its summed last-minus-first response latency is exactly 15 clocks per
+completed line; cumulative first/full maxima stay at 14/29 clocks at both
+endpoints. Backend latency remains essentially unchanged. Together with
+the request-pattern regression and the reported visual/audio improvement,
+these results support avoiding redundant cache fills as the source of the
+improvement, rather than a faster SDRAM interface.
+
+Capture SHA256:
+`03BB312A82D6B32AB9AC3C9949B6CF432E69081DEF054C8EA4F905BEFA6B39D7`.
+No further performance capture is needed to establish this improvement.
+
+### R6 boot and RAM diagnostic qualification (2026-11-17)
+
+Using Kickstart ROM 1.3 and the folded-index R6 image at 0.5 MB Chip RAM and
+0.5 MB Slow RAM, the user confirmed:
+
+- Cold boot: passed.
+- Warm boot: passed.
+- Combined Chip/Slow RAM diagnostic: 135 rounds, no errors.
+- Chip-only diagnostic: 15 rounds, no errors.
+- Slow-only diagnostic: 18 rounds, no errors.
+
+This completes the reported cold/warm boot and extended RAM diagnostic
+checks for the SDRAM folded-index image. The test report did not specify the
+duration of the 135-round run.
+
+## Archived profiler regression
+
+The archived `CORE\src\tests\run_hyperram_tests.ps1 -IncludeSdram` included a focused profiler
 test and enables the counters in both backend integration tests. It checks
 actual phase-qualified holds, owner changes, active/busy gating, accepted
 writes, gapped line/single-word responses, timestamp wrap, reset and sampling.
@@ -415,3 +553,458 @@ The existing CPU tests separately check that exporting the hold signal does
 not change boot or stalled execution.
 The captured-stride test also checks folded-index conflicts and complete
 physical addresses, without changing the cache capacity.
+
+## HyperRAM baseline profiling image
+
+The separate R6 `HyperRAM-R6-memory-profile` image uses the same folded-index
+cache and five-probe profiler, with `ram_hyperram_i` forced high in its
+isolated test top. The production tree and OSM configuration are unchanged.
+The R6 HyperRAM controller is retained at `hr_clk` = 100 MHz; its forwarded
+clock is also 100 MHz. The SDRAM controller is not selected for machine RAM.
+
+The 2026-11-17 HyperRAM-selected profile build passes full timing and routing:
+setup/hold slack **+0.104/+0.036 ns**, pulse-width slack +0.264 ns, with
+77,320/77,320 routable nets and zero routing errors. No internal endpoints
+are unconstrained; CDC bus-skew checks pass. The HyperRAM `hr_clk` domain has
+intra-clock setup/hold slack +0.479/+0.072 ns. Total BRAM remains 273.5/365
+tiles. The five-probe LTX has the expected 1008/8/1/128/4 widths, names,
+types and packed-bit ordering.
+
+For a HyperRAM baseline:
+
+1. Program `HyperRAM-R6-memory-profile.bit` with the matching LTX at 6 MHz
+   JTAG. Use Kickstart ROM 1.3 and the same 0.5 MB Chip / 0.5 MB Slow RAM
+   settings as the SDRAM qualification.
+2. Confirm cold and warm boots, then run the same RAM diagnostics. Stop and
+   report any boot failure or diagnostic errors before proceeding.
+3. Run `Desire-BaconofHoper.adf` from the start. At approximately 3:50,
+   capture the same 76-second counter window:
+
+   ```tcl
+   capture_memory_profile {D:\Retro\Data Capture\hyperram-profile-350.csv}
+   ```
+
+Use a new filename in an existing directory and do not reset or change memory
+settings during the capture. Return the CSV with boot/diagnostic results and
+the approximate arming time. The status probe's HyperRAM-selected bit should
+remain set throughout; the capture validator will check this. Compare the
+241-593 sample interval and the peak windows with the folded-index SDRAM
+capture. Keep the SDRAM image for A/B rollback.
+
+### R6 HyperRAM baseline results (2026-11-17)
+
+The user reports successful cold and warm boots, 130 rounds of combined
+Chip/Slow diagnostics, 20 Chip-only rounds and 27 Slow-only rounds, all
+without reported errors. The demo showed no noticeable difference from
+SDRAM. The user confirms capture was armed at approximately 3:50.
+
+The capture contains 1024 consecutive samples, trigger at sample 0, with
+the sampling tick asserted and `2^21` elapsed and active clocks between
+samples. Counters are monotonic, and sampled status consistently indicates
+HyperRAM selected, cache enabled and no local reset. As with the SDRAM
+capture, manually timed runs are not frame-locked.
+
+| Measurement | Folded-index SDRAM | Folded-index HyperRAM |
+|---|---:|---:|
+| Whole-capture held time | 0.596% | 0.709% |
+| Held time, samples 241-593 (26.016 s) | 1.454% | 1.643% |
+| Worst 26.016-second held time | 1.454% | 1.697% |
+| Line fills in each worst 26.016-second window | 478,620 | 478,128 |
+| Worst 1.035-second held time | 2.475% | 2.821% |
+| Worst 5.026-second held time | 1.951% | 2.272% |
+| Whole-capture mean first response, main clocks | 11.543 | 15.423 |
+| Whole-capture mean last response, main clocks | 26.543 | 30.423 |
+
+The worst 26-second windows were selected independently: SDRAM starts
+17.812 s after its trigger and HyperRAM 19.290 s after its trigger. The
+1.478-second offset and similar line-fill counts suggest these windows
+cover comparable work, but they do not prove frame-accurate alignment.
+HyperRAM's worst-window held fraction is 0.243 percentage points higher
+(about 16.7% relative), not a 16.7% overall demo slowdown.
+
+The HyperRAM capture issued and completed 579,759 line reads, returning
+9,276,144 words; no bypass reads or outstanding reads occur at either
+endpoint. Summed last-minus-first response latency is exactly 15 clocks per
+completed line. The cumulative first/last maxima are 214/229 clocks at both
+endpoints, so they predate the capture and cannot be attributed to this
+interval. The counters alone cannot isolate arbitration, CDC, or physical
+HyperRAM latency as the cause of the higher mean.
+
+Capture SHA256:
+`8AAA26368E7FC78350140EA4DE2890B5CE7BC6A1A629F8951753400E3F578878`.
+The next targeted read-stall traces should be armed during the tube scene,
+using the same HyperRAM BIT/LTX and `capture_memory_read_trace` helper; these
+sample cache/backend handshakes but do not by themselves reveal the physical
+HyperRAM arbiter's internal state.
+
+### HyperRAM targeted traces (2026-11-17)
+
+The user supplied `hyperram-trace-dma.csv` and
+`hyperram-trace-other-line.csv`. Both contain 1024 consecutive active
+main-clock samples with HyperRAM selected, cache enabled, and a trigger
+marker at sample 256. Trace predicates, status, and one-cycle counter
+changes agree with the recorded signals.
+
+The DMA capture's marker matches its requested trigger (DMA owner, held
+read while filling). One fully observed 16-word read starts at sample 255,
+reaches its first response after 13 clocks and its last after 28; the words
+arrive consecutively. Its held samples include 13 critical-word waits and
+10 no-strobe waits. These are trigger-selected samples, not a workload
+average, and one burst cannot establish a latency distribution or isolate
+the HyperRAM arbiter.
+
+The other-line file is internally consistent, but its marker at sample 256
+has no trigger flags asserted. There is no `other_line` trigger event
+anywhere in that capture. It therefore cannot establish an other-line
+stall or the cause of the unexpected trigger. Its only fully observed
+16-word read takes 14 clocks to first response and 29 to last, also with
+consecutive words. The console confirms the helper was armed with
+`other_line`; an earlier DMA upload reported a missing trigger mark and
+corrupted readback, followed by a successful DMA capture. Neither the
+reason for this mismatch nor any connection to that earlier error is known.
+
+The retry `hyperram-trace-other-line-retry.csv` passes the same checks and
+has the expected `other_line` flag at its sample 256 marker. Samples 256-259
+show a DMA read of word `0x000000`, whose tag and data are ready in set
+`0x000`, held while a fill for word `0x113D56` in set `0xB55` completes.
+The hold clears at sample 260. This is the same kind of different-set
+fill-tail blocking observed in the earlier SDRAM trace, although these
+trigger-selected snapshots do not establish its workload-wide cost. The
+retry's single complete 16-word burst takes 13 clocks to first response
+and 28 to last, with no gaps.
+
+The DMA and other-line CSV SHA256 values are respectively
+`7821D95ED63B70323D202270F1C214548986794E0A66E8B3B2B1CA0B48B98CF0`
+and `C67DC30D168F89831F0C937C970B4F344770B9FBAADE7DDA63D56DF15A7B7F4B`.
+The retry SHA256 is
+`2E3D1B932778928EB430BF97BF02E16F1D19D1106BB79B4E483691DC26491D95`.
+
+### Audio DMA ownership trace (2026-11-18)
+
+The user reports slightly slower analog audio only under heavy DMA load,
+with both SDRAM and HyperRAM; the earlier BRAM version sounded correct.
+This is consistent with stretched chipset timing, but does not yet isolate
+the audible cause or quantify how much each requester contributes.
+
+The active local RTL routes audio as follows:
+
+1. [Paula's audio controller](../../CORE/src/RTL/verilog/paula_audio.v)
+   latches the four channels' data requests (`audio_dmal`) and pointer-restart
+   requests (`audio_dmas`) at `strhor`. These are requests to Agnus, not a
+   separate Paula-to-external-RAM port.
+2. [Agnus's audio DMA engine](../../CORE/src/RTL/verilog/agnus_audiodma.v)
+   selects the channel in its beam-position slot, maintains the sample
+   pointers, and supplies the Chip RAM address and destination `AUDxDAT`
+   register (`0x0AA`, `0x0BA`, `0x0CA`, `0x0DA`).
+3. [Agnus's bus multiplexer](../../CORE/src/RTL/verilog/agnus.v) selects
+   the audio engine when its `dma_aud` branch wins. The implemented branch
+   order is disk, refresh, audio, bitplanes, sprites, copper, blitter, CPU.
+   The audio branch asserts `dbr`, deasserts `dbwe`, and selects
+   `address_aud`/`reg_address_aud`.
+4. [The integration wiring](../../CORE/src/RTL/vhdl/minimig_m65A.vhd)
+   connects Paula's request vectors to Agnus and Agnus's selected RAM
+   address to Gary. [Gary](../../CORE/src/RTL/verilog/gary.v) routes DMA
+   RAM data onto the custom data bus; Paula receives that data with
+   Agnus's selected register address.
+5. [Each Paula channel](../../CORE/src/RTL/verilog/paula_audio_channel.v)
+   latches `AUDxDAT` on `clk7_en`; its sample-period counter advances on
+   `clk7_en` with `cck`. [Amiga_Clk](../../CORE/src/RTL/vhdl/Amiga_Clk.vhd)
+   pauses the derived timing during a RAM hold, regardless of which
+   requester caused it. Consequently, graphics or CPU stalls can stretch
+   audio timing even when all audio data fetches hit in cache.
+
+The existing profiler receives only `ram_dma = agnus.dbr`, so it cannot
+separate audio from other DMA. A future attribution trace should observe
+the actual selected arbitration branch and audio channel, not merely
+pending Paula requests. It must distinguish the current bus owner from
+the initiator latched when a cache miss starts: a later audio read can be
+held behind an earlier graphics fill. Counts should include all held time
+alongside audio-owned held time; the latter alone does not measure audio
+clock stretching.
+
+No separate audio cache, arbitration change, or chipset-hold change is
+justified by requester wiring alone. First measure ownership and/or test
+safe different-set hits during a fill, retaining the hardware-qualified
+hold equation.
+
+### Requester-attribution profiling image
+
+The extended profiler observes `dma_owner` assigned in Agnus's actual
+arbitration branches. It does not change grants, RAM/cache behaviour,
+clocks, or the hold equation. The owner and Paula request wires feed only
+the optional profiler and are unused when `G_MEMORY_PROFILE = false`.
+Five probes remain. The original requester image uses **1008/8/1/544/4**;
+the corrected requester-trigger image uses **1008/8/1/544/7**. Use the
+matching BIT/LTX pair. Probe 3 is data-only in both images.
+
+Each five-bit owner value is `{audio_channel[1:0], owner_class[2:0]}`.
+The channel is meaningful only for audio; other classes have channel zero.
+
+| Class | Owner |
+|---|---|
+| 0 | CPU / Agnus bus not allocated |
+| 1 | Refresh |
+| 2 | Disk |
+| 3 | Audio |
+| 4 | Bitplanes |
+| 5 | Sprites |
+| 6 | Copper |
+| 7 | Blitter |
+
+The low 128 trace bits and original counters/trigger flags are unchanged.
+In the corrected image, probe 4 bits 4, 5 and 6 mirror trace bits 147, 148
+and 149, respectively, and are used for the owner triggers.
+The appended fields are:
+
+| Bits | Observation |
+|---|---|
+| 132:128 | Current selected owner |
+| 137:133 | Initiator of the outstanding backend read |
+| 138 | Backend read pending; qualifies the initiator field |
+| 142:139 | Paula `audio_dmal[3:0]`, pending channel requests |
+| 146:143 | Paula `audio_dmas[3:0]`, pointer-restart requests |
+| 147 | Active held cycle owned by audio |
+| 148 | Audio read of another line held in wait-data behind a non-audio-initiated read |
+| 149 | Any active held cycle |
+| 150 | Reserved zero |
+| 153:151 | Owner-trace format marker, `001` |
+| 159:154 | Reserved zero |
+| 543:160 | Eight 48-bit held-cycle counters, class 0 at bits 207:160, class 7 at 543:496 |
+
+The cache registers its backend read command. The profiler therefore
+latches the **previous clock's owner** when that command is sampled, not
+the owner of a later request. The initiator stays unchanged through early
+restart and any subsequent owner changes until the burst completes.
+It covers both line fills and single-word bypass reads.
+
+Held counters increment for the currently selected class on every active
+actual-hold edge, with or without a RAM strobe. They reset with the framework
+reset, not a local Amiga reset, like the existing counters. Their deltas
+must sum to the CPU-owned plus DMA-owned held-cycle deltas in probe 0.
+They measure which bus owner is stalled, not which requester caused an
+earlier fill. All eight categories stretch chipset timing, including audio.
+
+For the hardware round, program the corrected requester-trigger
+HyperRAM BIT and its matching LTX, check normal boot, and use the same
+Kickstart/RAM/demo settings. Source the updated helper:
+
+```tcl
+source {D:\Retro\SourceTree\Repos\Amiga-Core\CORE\src\scripts\capture_memory_profile.tcl}
+```
+
+First, arm the approximately 76-second counter capture around demo time
+**3:50**, as before. This also records the per-owner counters:
+
+```tcl
+capture_memory_profile {D:\Retro\Data Capture\hyperram-owner-profile.csv}
+```
+
+On subsequent runs, arm these one at a time **during the heavy-DMA tube
+scene**, when the audio sounds slower:
+
+```tcl
+capture_memory_owner_trace {D:\Retro\Data Capture\hyperram-owner-audio.csv} audio
+capture_memory_owner_trace {D:\Retro\Data Capture\hyperram-owner-audio-other-fill.csv} audio_other_fill
+```
+
+These are 1024 consecutive clocks with the marker at 256, not 76-second
+captures. `audio` triggers on probe 4 bit 4; `audio_other_fill` on bit 5.
+If the second condition
+does not occur, it may time out after two minutes; return the console
+output rather than treating an old or incomplete capture as a success.
+The optional `held` kind triggers on probe 4 bit 6 when a general hold snapshot
+is needed. Pending Paula requests alone do not trigger these captures.
+
+Simulation covers all 128 combinations of Agnus's seven DMA selectors,
+all four audio channels, and a blitter blocked by the slowdown counter.
+The profiler regression checks a bitplane-initiated fill followed by audio
+channel 2, per-owner held counts, inactive/reset gating and final-response
+completion. The mocked Tcl test checks comparison bit positions, rejection
+of data-only probes and older images for owner triggering, and timeout
+propagation.
+
+The separate R6 HyperRAM requester image completed implementation on
+2026-11-18: setup slack **+0.101 ns**, hold slack **+0.036 ns**, pulse-width
+slack +0.264 ns, zero failing timed endpoints, 79,462 fully routed nets and
+zero routing errors. CDC bus-skew checks pass; HyperRAM remains at 100 MHz.
+BRAM usage is 285.5/365 tiles. The existing external-I/O constraint coverage
+warnings and TIMING-9/10 warnings remain the same as in the previous
+HyperRAM profiling report; this is not a claim that every external port
+has a specified input/output delay.
+
+All eleven memory/cache/backend/Agnus simulation snapshots and the Tcl
+helper regression pass. The exported LTX has exactly one ILA with widths
+1008/8/1/544/4; all vector names and descending bit mappings were verified.
+The previously delivered BIT/LTX hashes are unchanged.
+
+New filenames and SHA256 values:
+
+* `HyperRAM-R6-dma-owner-trace.bit`:
+  `1D9C7A7B4F937B74D0BAE57F0F1AC6D3543ACEE9905955707BA58696C197373`
+* `HyperRAM-R6-dma-owner-trace.ltx`:
+  `8A2166D9DA44701FD52DC9C533DA0B34F6737D86CCB758C675F4064FDAFCD151`
+
+#### First requester counter capture (2026-11-18)
+
+`hyperram-owner-profile.csv` has 1024 samples, 1023 intervals, and one
+trigger at sample zero. Backend, format, sampling cadence, and per-interval
+CPU/DMA versus owner-counter totals agree. Across the capture, the
+core was held for 0.7002% of active cycles. The highest-held 353-interval
+window (samples 242–595, approximately 17.85–43.88 seconds after the marker)
+has 12,551,693 held cycles, or 1.6955% of active cycles. Of the held cycles,
+42.60% were CPU-owned, 39.57% bitplane-owned, 7.88% Copper-owned, 6.12%
+blitter-owned and 3.63% audio-owned. These are current-owner counts, not
+the cause of the hold. Audio-owned holds account for about 0.062% of
+active time, while Paula's timing pauses on holds in all categories.
+
+Both owner-trigger commands failed before arming: the original helper
+attempted to set `TRIGGER_COMPARE_VALUE` on data-only probe 3. The existing
+counter capture remains usable. The corrected probe-4 wiring and helper pass
+targeted simulation and Tcl tests, but the first corrected R6 implementation
+did not meet hold timing on the HyperRAM `hr_d_io[4]` input (setup +0.030 ns,
+hold -0.031 ns). Do not program that build. The original requester image can
+still capture general `dma` or `other_line` traces using
+`capture_memory_read_trace`; these CSVs retain the owner fields but do not
+specifically trigger on audio.
+The helper reads trigger width from Hardware Manager's
+`PROBE_PORT_BIT_COUNT` property; the displayed `prof_trigger` name need
+not include a bit range.
+
+#### Requester other-line capture (2026-11-18)
+
+The revised helper saved `hyperram-owner-other-line.csv`. All 1024 cycles
+are consecutive, and the captured status, trigger predicates, and
+per-cycle counter changes are internally consistent. The ILA marker is at
+sample 256, but `prof_trigger` is zero there and bit 1 is never asserted
+in the entire window. This is not a confirmed `other_line` event; the
+reason for the marker mismatch is unknown.
+
+The window does contain a bitplane-initiated 16-word read at sample 740
+for word address `0x0172B0`. First and last responses are 13 and 28
+main-clock cycles after the request, with no response gaps. During that
+same pending fill, 14 held cycles are bitplane-owned and 10 are CPU-owned
+with neither RAM strobe asserted. No sample has audio selected as bus
+owner. This demonstrates the distinction between the current bus owner
+and the fill initiator, but cannot establish whether an audio read waits
+behind a non-audio fill.
+
+### Different-set hit-under-fill experiment
+
+`G_HIT_UNDER_FILL` is off by default. When enabled, a selected, read-only
+request with a valid tag and ready BRAM data can complete during
+`ST_WAIT_DATA` if its folded set differs from the fill's set. Same-set
+hits remain blocked because the old victim tag may still match data being
+overwritten. Misses and writes still wait, and the existing same-line
+early restart is unchanged. No second backend read is issued, and the
+concurrent hit does not update LRU, so the fill can complete without
+requiring a second metadata write port.
+
+DMA arbitration and the chipset hold equation are unchanged. The focused
+simulation reproduces the blocked read with the original cache, then
+verifies that the enabled cache returns the ready data before the fill
+ends, protects the victim and other same-set way, and completes the fill
+with correct data. HyperRAM and SDRAM backend regressions also run with
+the experiment enabled.
+
+For a hardware A/B, use the same demo, Kickstart, memory configuration,
+and analog audio setup. Arm the existing counter capture at the same
+demo cue (around 3:50) and compare equivalent tube-scene windows against
+the requester baseline: total held cycles per active cycle, per-owner
+held counts, and line fills. Check cold/warm boot and RAM diagnostics
+before judging the audio. The simulation establishes the cache behavior,
+not the size of the demo improvement.
+
+The isolated R6 HyperRAM comparison build is
+`HyperRAM-R6-hit-under-fill.bit` with matching `HyperRAM-R6-hit-under-fill.ltx`.
+It passed routed timing (setup +0.110 ns, hold +0.019 ns), DRC with zero
+errors, and CDC bus-skew checks. The HyperRAM clock remains 100 MHz.
+All eleven simulation snapshots passed. Hardware results are pending.
+The earlier requester baseline BIT/LTX pair is unchanged.
+
+For the first comparison, collect the long counter capture; a targeted
+ILA trigger is not needed:
+
+```tcl
+source {D:\Retro\SourceTree\Repos\Amiga-Core\CORE\src\scripts\capture_memory_profile.tcl}
+capture_memory_profile {D:\Retro\Data Capture\hyperram-hit-under-fill-profile.csv}
+```
+
+#### First hardware comparison (2026-11-18)
+
+The first acquisition failed during ILA readback: Vivado reported a
+completed window but could not find a trigger marker. The retry CSV passed
+the 1024-sample marker, cadence, backend status, owner-counter, and trigger
+consistency checks. The readback failure's cause is unknown.
+
+The runs were not frame-locked. Correlating approximately one-second fill
+and accepted-write deltas independently puts the best workload alignment
+at 87 sample intervals (about 6.42 s later), rather than the estimated
+manual start difference of 10 s. Over the resulting 26.03 s windows
+(baseline samples 242-595, candidate samples 155-508):
+
+| Metric | Baseline | Hit under fill |
+|---|---:|---:|
+| Held cycles | 12,551,693 | 12,078,576 |
+| Held share of active cycles | 1.6955% | 1.6316% |
+| Bitplane-owned held cycles | 4,967,036 | 4,612,616 |
+| Audio-owned held cycles | 455,895 | 454,909 |
+| Issued line fills | 478,689 | 478,431 |
+| Mean first / last response (main clocks) | 15.347 / 30.347 | 15.336 / 30.336 |
+
+Total held cycles fell by 3.77%; shifting the alignment one sample in
+either direction gives a 3.75-3.87% reduction. The gain is primarily in
+DMA-owned holds, with nearly unchanged fill volume and backend response
+latency. The user reported slightly better audio. This is consistent
+with less overall chipset hold time, not evidence that audio fetches
+themselves improved. Keep the experiment opt-in pending repeatability
+and hardware memory qualification.
+
+#### R6 SDRAM confirmation build (2026-11-18)
+
+The isolated comparison image `SDRAM-R6-hit-under-fill.bit` and its matching
+`SDRAM-R6-hit-under-fill.ltx` force SDRAM for Chip/Slow RAM and enable
+`G_HIT_UNDER_FILL`. The existing folded-index SDRAM baseline image is
+unchanged. The comparison build retains 125 MHz SDRAM and the +135-degree
+read-sampling phase. Routed setup/hold slack is +0.016/+0.022 ns overall
+and +0.185/+0.162 ns at the SDRAM read inputs. Routing, DRC, and CDC
+bus-skew checks passed.
+
+Use the same Kickstart 1.3, 512 KiB Chip and 512 KiB Slow configuration
+as the prior SDRAM run. Check cold boot, warm reset, and combined Chip/Slow
+memory diagnostics, then capture the same demo with the same audio settings.
+Arm at about 3:50 and record the actual cue if a retry is needed:
+
+```tcl
+source {D:\Retro\SourceTree\Repos\Amiga-Core\CORE\src\scripts\capture_memory_profile.tcl}
+capture_memory_profile {D:\Retro\Data Capture\sdram-hit-under-fill-profile.csv}
+```
+
+Compare total held time, CPU/DMA held time, fill count, and response latency
+against `cache-index-profile-350.csv` using workload-aligned windows.
+The older capture lacks per-engine counters, so do not claim a per-engine
+SDRAM A/B delta from it.
+
+The R6 hardware run passed boot, cold/warm reset, and 22 memory-test rounds
+without reported errors. The tester reported no noticeable drop in sound
+quality. The counter capture armed at 3:50 without issue and passed
+trigger, cadence, SDRAM status, and owner-counter consistency checks.
+Its SHA256 is
+`20A8D31E4BEE9B11E05CA304132202F67EBD903029CE0A97D5D145B21BC1CB4E`.
+
+Fill and write activity both align best at zero sample offset. The runs
+were not frame-locked, but the result is stable to a one-sample shift.
+In the matched heavy-DMA window (samples 241-593, approximately 26 s):
+
+| Metric | Folded-index baseline | Hit under fill |
+|---|---:|---:|
+| Held cycles | 10,730,720 | 10,269,298 |
+| Held share of active cycles | 1.4536% | 1.3911% |
+| DMA-owned held share of active cycles | 0.7856% | 0.7122% |
+| CPU-owned held share of active cycles | 0.6680% | 0.6789% |
+| Issued line fills | 478,620 | 478,730 |
+| Mean first / last response (main clocks) | 11.550 / 26.550 | 11.553 / 26.553 |
+
+Total held cycles fell by 4.30%, primarily through reduced DMA holds.
+Fill volume and response latency were essentially unchanged. This
+confirms the optimization on the tested R6 SDRAM image, not on all
+boards or memory configurations.

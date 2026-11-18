@@ -28,8 +28,7 @@ use work.sdram_pkg.all;
 
 entity MEGA65_Core is
 generic (
-   G_BOARD : string;                                        -- Which platform are we running on.
-   G_MEMORY_PROFILE : boolean := false
+   G_BOARD : string                                         -- Which platform are we running on.
 );
 port (
    --------------------------------------------------------------------------------------------------------
@@ -979,8 +978,7 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
          G_ADF_BASE_DF0       => C_HMAP_ADF_DF0(9 downto 0) & x"000",
          G_ADF_BASE_DF1       => C_HMAP_ADF_DF1(9 downto 0) & x"000",
          G_ADF_BASE_DF2       => C_HMAP_ADF_DF2(9 downto 0) & x"000",
-         G_SDRAM             => G_BOARD /= "MEGA65_R3",
-         G_MEMORY_PROFILE    => G_MEMORY_PROFILE
+         G_SDRAM             => G_BOARD /= "MEGA65_R3"
       )
       port map (
          clk_main_i           => main_clk,

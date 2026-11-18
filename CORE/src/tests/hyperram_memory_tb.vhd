@@ -68,8 +68,7 @@ begin
         if rising_edge(clk) then main_cycles <= main_cycles + 1; end if;
     end process;
     dut : entity work.amiga_ram_xpm
-        generic map (BYPASS_CHIP_RAM_CACHE => G_BYPASS, G_SDRAM => G_SDRAM,
-                     G_MEMORY_PROFILE => true, G_PROFILE_ILA => false)
+        generic map (BYPASS_CHIP_RAM_CACHE => G_BYPASS, G_SDRAM => G_SDRAM)
         port map (
             main_clk => clk, amiga_reset => local_reset,
             main_ram_addr => addr, main_ram_wrdata => din, main_ram_we_n => we_n,

@@ -29,8 +29,7 @@ entity main is
       G_ADF_BASE_DF0          : std_logic_vector(21 downto 0);  -- df0 image HyperRAM word base
       G_ADF_BASE_DF1          : std_logic_vector(21 downto 0);  -- df1 image HyperRAM word base
       G_ADF_BASE_DF2          : std_logic_vector(21 downto 0);  -- df2 image HyperRAM word base
-      G_SDRAM                : boolean := false;
-      G_MEMORY_PROFILE       : boolean := false
+      G_SDRAM                : boolean := false
    );
    port (
       clk_main_i              : in  std_logic;
@@ -1229,7 +1228,7 @@ begin
 -- Amiga Core
 ---------------------------------------------------------------------------
 Amiga : entity work.amiga_M65
-   generic map (G_SDRAM => G_SDRAM, G_MEMORY_PROFILE => G_MEMORY_PROFILE)
+   generic map (G_SDRAM => G_SDRAM)
    port map (
        main_clk            => clk_main_i
       -- ,clk_114             => clk_114_i

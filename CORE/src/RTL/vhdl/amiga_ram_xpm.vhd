@@ -14,9 +14,7 @@ use xpm.vcomponents.all;
 entity amiga_ram_xpm is
     generic (
         BYPASS_CHIP_RAM_CACHE : boolean := false;
-        G_SDRAM : boolean := false;
-        G_MEMORY_PROFILE : boolean := false;
-        G_PROFILE_ILA : boolean := true
+        G_SDRAM : boolean := false
     );
     port (
         main_clk                : in std_logic;
@@ -33,7 +31,6 @@ entity amiga_ram_xpm is
         amiga_chip_scrub        : in std_logic;
         ram_waitrequest_o       : out std_logic;
         ram_valid_o             : out std_logic;
-        ram_hold_i              : in std_logic := '0';
         m2m_reset_i             : in std_logic;
         hr_clk_i                : in std_logic;
         hr_rst_i                : in std_logic;
@@ -76,13 +73,11 @@ architecture rtl of amiga_ram_xpm is
     signal cache_mem_addr, cache_mem_rd_addr, mem_addr : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
     signal cache_mem_din, mem_din : std_logic_vector(15 downto 0);
     signal cache_mem_burstcount : std_logic_vector(7 downto 0);
-    signal cache_trace : std_logic_vector(95 downto 0);
     signal hyperram_selected : std_logic := '1';
     signal backend_changing : std_logic;
     signal hr_dout, sd_dout : std_logic_vector(15 downto 0);
     signal hr_valid, hr_busy, sd_valid, sd_busy : std_logic;
     signal hr_rd, sd_rd : std_logic;
-    signal hr_write_accepted, sd_write_accepted : std_logic;
     signal hr_we, sd_we : std_logic_vector(1 downto 0);
 
     -- The cold-boot controller emits two one-clock scrub requests, without backpressure.
@@ -101,37 +96,6 @@ architecture rtl of amiga_ram_xpm is
     attribute ASYNC_REG of kick_upper_meta : signal is "TRUE";
     attribute ASYNC_REG of kick_upper : signal is "TRUE";
 begin
-    gen_profile : if G_MEMORY_PROFILE generate
-        signal trace_data : std_logic_vector(127 downto 0);
-    begin
-        trace_data(95 downto 0) <= cache_trace;
-        trace_data(116 downto 96) <= cache_mem_rd_addr;
-        trace_data(117) <= hr_rd or sd_rd;
-        trace_data(118) <= mem_valid;
-        trace_data(119) <= mem_busy;
-        trace_data(120) <= hr_write_accepted or sd_write_accepted;
-        trace_data(121) <= ram_sel;
-        trace_data(122) <= ram_waitrequest_o;
-        trace_data(123) <= ram_valid_o;
-        trace_data(124) <= not amiga_reset;
-        trace_data(125) <= ram_hold_i;
-        trace_data(126) <= main_ram_dma;
-        trace_data(127) <= scrub_active;
-        i_memory_profile : entity work.memory_profile
-            generic map (G_ILA => G_PROFILE_ILA)
-            port map (
-                clk_i => main_clk, rst_i => m2m_reset_i, active_i => not amiga_reset,
-                hold_i => ram_hold_i, dma_i => main_ram_dma,
-                read_i => main_ram_rd, write_i => not main_ram_we_n,
-                request_i => hr_rd or sd_rd, burst_i => cache_mem_burstcount,
-                valid_i => mem_valid, busy_i => mem_busy,
-                write_accepted_i => hr_write_accepted or sd_write_accepted,
-                hyperram_i => hyperram_selected,
-                bypass_i => '1' when BYPASS_CHIP_RAM_CACHE else '0',
-                counters_o => open, sample_o => open,
-                trace_i => trace_data, trigger_o => open
-            );
-    end generate;
     -- The selector is synchronous to main_clk and changes only during Amiga reset.
     -- Both backends retain their own outstanding requests; never redirect a response.
     backend_changing <= '1' when amiga_reset = '1' and ram_hyperram_i /= hyperram_selected else '0';
@@ -254,8 +218,7 @@ begin
             mem_din => cache_mem_din,
             mem_dout => mem_dout,
             mem_rd_valid => mem_valid,
-            mem_busy => mem_busy,
-            trace_o => cache_trace
+            mem_busy => mem_busy
         );
 
     chip_hyperram : entity work.ramctrl_hyperram
@@ -275,7 +238,7 @@ begin
             sys_dout => hr_dout,
             sys_rd_valid => hr_valid,
             sys_busy => hr_busy,
-            write_accepted_o => hr_write_accepted,
+            write_accepted_o => open,
             hr_clk_i => hr_clk_i,
             hr_rst_i => hr_rst_i,
             hr_avm_write_o => chip_avm_write_o,
@@ -317,7 +280,7 @@ begin
                 sys_rd_addr => cache_mem_rd_addr, sys_rd_burstcount => cache_mem_burstcount,
                 sys_din => mem_din, sys_dout => sd_dout,
                 sys_rd_valid => sd_valid, sys_busy => sd_busy,
-                write_accepted_o => sd_write_accepted,
+                write_accepted_o => open,
                 hr_clk_i => sdram_clk_i, hr_rst_i => fifo_reset,
                 hr_avm_write_o => avm_write, hr_avm_read_o => avm_read,
                 hr_avm_address_o => avm_address, hr_avm_writedata_o => avm_writedata,
@@ -360,7 +323,6 @@ begin
         sd_dout <= (others => '0');
         sd_valid <= '0';
         sd_busy <= '1';
-        sd_write_accepted <= '0';
     end generate;
 
     process(qnice_clk_i)

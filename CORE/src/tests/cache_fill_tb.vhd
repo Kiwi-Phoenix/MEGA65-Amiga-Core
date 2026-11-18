@@ -11,26 +11,25 @@ architecture test of cache_fill_tb is
     signal reset : std_logic := '1';
     signal addr, mem_addr, mem_rd_addr : std_logic_vector(11 downto 0) := (others => '0');
     signal rd : std_logic := '0';
+    signal req : std_logic := '1';
     signal we, mem_we : std_logic_vector(1 downto 0) := "00";
     signal din, dout, mem_din, mem_dout : std_logic_vector(15 downto 0) := (others => '0');
     signal busy, valid, mem_rd : std_logic;
     signal mem_valid, mem_busy : std_logic := '0';
     signal burst : std_logic_vector(7 downto 0);
-    signal trace : std_logic_vector(95 downto 0);
 begin
     clk <= not clk after 5 ns;
     dut : entity work.chip_ram_cache3
         generic map (WORD_ADDR_W => 12, LINE_OFFSET_W => 4, INDEX_W => 3)
         port map (
             clk => clk, reset => reset, cache_bypass => '0',
-            chip_req => '1', chip_addr => addr, chip_rd => rd,
+            chip_req => req, chip_addr => addr, chip_rd => rd,
             chip_we => we, chip_din => din, chip_dma => '1',
             chip_dout => dout, chip_hit => open, chip_waitrequest => busy,
             chip_valid => valid, mem_rd => mem_rd, mem_we => mem_we,
             mem_addr => mem_addr, mem_rd_addr => mem_rd_addr,
             mem_rd_burstcount => burst, mem_din => mem_din,
-            mem_dout => mem_dout, mem_rd_valid => mem_valid, mem_busy => mem_busy,
-            trace_o => trace
+            mem_dout => mem_dout, mem_rd_valid => mem_valid, mem_busy => mem_busy
         );
     stimulus : process
         procedure tick is
@@ -80,17 +79,10 @@ begin
         tick; tick; reset <= '0';
         for n in 0 to 8 loop tick; end loop;
         start_fill(16#100#);
-        assert trace(82 downto 80) = "011" and
-               unsigned(trace(23 downto 0)) = 16#100# and
-               unsigned(trace(47 downto 24)) = 16#100# and
-               trace(87) = '1' and trace(88) = '0' and trace(85) = '0'
-            report "Trace did not identify a same-line critical-word wait" severity failure;
+        assert valid = '0' and busy = '1'
+            report "Critical word became readable before the first fill beat" severity failure;
         beat(16#5100#);
         expect_read(16#5100#);
-        assert trace(85) = '1' and trace(88) = '1' and
-               unsigned(trace(79 downto 72)) = 1 and
-               unsigned(trace(71 downto 48)) = 16#100#
-            report "Trace did not identify a committed early-restart word" severity failure;
         for n in 1 to 5 loop
             tick;
             assert valid = '1' and busy = '0' and dout = x"5100"
@@ -98,12 +90,9 @@ begin
         end loop;
         select_word(16#10F#);
         assert valid = '0' and busy = '1' report "Unfilled tail became readable" severity failure;
-        assert trace(87) = '1' and trace(88) = '0'
-            report "Trace did not distinguish an unfilled word in the same line" severity failure;
         select_word(16#200#);
-        assert trace(87) = '0' and unsigned(trace(23 downto 0)) = 16#200# and
-               unsigned(trace(47 downto 24)) = 16#100#
-            report "Trace did not identify another line blocked behind a fill" severity failure;
+        assert valid = '0' and busy = '1' and mem_rd = '0'
+            report "Unrelated miss did not wait for the in-flight fill" severity failure;
         for n in 1 to 14 loop
             beat(16#5100# + n);
             assert valid = '0' and busy = '1' and mem_rd = '0'
@@ -135,7 +124,54 @@ begin
         expect_read(16#AB00#);
         select_word(16#20F#);
         expect_read(16#620F#);
+
+        -- In this folded geometry, 010, 100 and 320 all select set 1.
+        start_fill(16#010#);
+        for n in 0 to 15 loop beat(16#7010# + n); end loop;
+        mem_busy <= '0';
+        expect_read(16#7010#);
+        tick;
+        start_fill(16#320#);
+        beat(16#8320#);
+        expect_read(16#8320#);
+        select_word(16#100#);
+        assert valid = '0' and busy = '1'
+            report "The old victim tag must not expose a word overwritten by the fill" severity failure;
+        select_word(16#010#);
+        assert valid = '0' and busy = '1'
+            report "Same-set hits must still wait" severity failure;
+        select_word(16#20F#);
+        assert valid = '1' and busy = '0' and dout = x"620F" and
+               mem_rd = '0'
+            report "Ready different-set read did not complete before the fill tail" severity failure;
+        beat(16#8321#);
+        assert valid = '1' and busy = '0' and dout = x"620F" and
+               mem_rd = '0'
+            report "Concurrent cache hit interfered with the fill or its response" severity failure;
+        req <= '0';
+        tick;
+        assert valid = '0' and busy = '1' report "Unselected read released the fill hold" severity failure;
+        req <= '1'; rd <= '0';
+        tick;
+        assert valid = '0' and busy = '1' report "No-strobe cycle released the fill hold" severity failure;
+        rd <= '1'; we <= "01";
+        tick;
+        assert valid = '0' and busy = '1' and mem_we = "00"
+            report "Write strobes must prevent a read from bypassing the fill" severity failure;
+        we <= "00";
+        select_word(16#200#);
+        expect_read(16#AB00#);
+        for n in 2 to 15 loop beat(16#8320# + n); end loop;
+        mem_busy <= '0';
+        expect_read(16#AB00#);
+        select_word(16#320#);
+        expect_read(16#8320#);
+        select_word(16#321#);
+        expect_read(16#8321#);
+        select_word(16#32F#);
+        expect_read(16#832F#);
         report "PASS: cache early restart, held responses, unfilled/unrelated reads and ordered partial writes";
+        report "PASS: different-set hit under fill, same-set exclusion and complete fill data";
         finish;
     end process;
     process
@@ -160,7 +196,6 @@ architecture test of cache_dma_stride_tb is
     signal dout, mem_dout : std_logic_vector(15 downto 0) := (others => '0');
     signal mem_valid, mem_busy : std_logic := '0';
     signal burst : std_logic_vector(7 downto 0);
-    signal trace : std_logic_vector(95 downto 0);
     signal requests : natural := 0;
 
     function word_data(address : natural) return std_logic_vector is
@@ -180,8 +215,7 @@ begin
             chip_valid => valid, mem_rd => mem_rd, mem_we => open,
             mem_addr => mem_addr, mem_rd_addr => mem_rd_addr,
             mem_rd_burstcount => burst, mem_din => open,
-            mem_dout => mem_dout, mem_rd_valid => mem_valid, mem_busy => mem_busy,
-            trace_o => trace
+            mem_dout => mem_dout, mem_rd_valid => mem_valid, mem_busy => mem_busy
         );
     backend : process(clk)
         variable remaining : natural range 0 to 16 := 0;

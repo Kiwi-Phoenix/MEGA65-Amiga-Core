@@ -106,6 +106,7 @@ if { $BOARD eq "R6" } {
 	set_property -name "file_type" -value "VHDL 2008" -objects $file_obj
 	set file_obj [get_files "${origin_dir}/M2M/vhdl/controllers/M65/audio.vhd"]
 	set_property -name "file_type" -value "VHDL 2008" -objects $file_obj
+	set file_obj [get_files "${origin_dir}/CORE/src/constraints/SDRAM.xdc"]
 
 } elseif { $BOARD eq "R3" } {
 	add_files -fileset $fs "${origin_dir}/M2M/vhdl/controllers/M65/max10.vhdl"
@@ -277,7 +278,6 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/vhdl/adf_mount_wrapper.vhd"] \
 	[file normalize "${origin_dir}/M2M/vhdl/memory/avm_cache.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/verilog/bram.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/memory_profile.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_ram_xpm.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram_clock.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/avm_sdram_bridge.vhd"] \
@@ -417,7 +417,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Debug_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/Mega_Board_pkg_$BOARD.vhd"] \
-	
+
 ]
 add_files -norecurse -fileset $obj $files
 foreach f $files {

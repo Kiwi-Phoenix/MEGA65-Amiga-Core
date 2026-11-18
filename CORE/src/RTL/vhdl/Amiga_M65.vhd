@@ -22,8 +22,7 @@ use work.sdram_pkg.all;
 entity Amiga_M65 is
     generic (
         BYPASS_CHIP_RAM_CACHE : boolean := false;
-        G_SDRAM : boolean := false;
-        G_MEMORY_PROFILE : boolean := false
+        G_SDRAM : boolean := false
     );
     port (
         main_clk            : in std_logic;                                          -- Main clock input (28.375 MHz)
@@ -447,7 +446,6 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
     signal ramcs     : RAMCS_TYPE;
     signal ram_waitrequest : std_logic := '0';
     signal ram_valid       : std_logic := '1';
-    signal ram_hold        : std_logic;
 
 
 begin
@@ -667,7 +665,7 @@ amiga_clk_inst : entity work.Amiga_Clk
        ,c3                  => amiga_clk.c3
        ,cck                 => amiga_clk.cck
        ,eclk                => amiga_clk.eclk
-       ,hold_o              => ram_hold
+       ,hold_o              => open
     );
 
 
@@ -965,8 +963,7 @@ minimig : entity work.minimig_m65A
   amiga_ram : entity work.amiga_ram_xpm
         generic map (
           BYPASS_CHIP_RAM_CACHE => BYPASS_CHIP_RAM_CACHE,
-          G_SDRAM => G_SDRAM,
-          G_MEMORY_PROFILE => G_MEMORY_PROFILE
+          G_SDRAM => G_SDRAM
         )
         port map (
           main_clk              => ip.main_clk
@@ -983,7 +980,6 @@ minimig : entity work.minimig_m65A
          ,amiga_chip_scrub_addr => ip.amiga_chip_scrub_addr
          ,ram_waitrequest_o     => ram_waitrequest
          ,ram_valid_o           => ram_valid
-         ,ram_hold_i            => ram_hold
          ,m2m_reset_i           => m2m_reset
          ,hr_clk_i              => hr_clk
          ,hr_rst_i              => hr_reset

@@ -30,16 +30,38 @@ proc capture_memory_profile {csv_file} {
 }
 
 proc capture_memory_read_trace {csv_file {kind dma}} {
-    set comparisons [dict create dma {eq4'b1XXX} critical {eq4'bXXX1} \
-        other_line {eq4'bXX1X} no_strobe {eq4'bX1XX}]
-    if {![dict exists $comparisons $kind]} {
+    set bits [dict create dma 3 critical 0 other_line 1 no_strobe 2]
+    if {![dict exists $bits $kind]} {
         error "Unknown trace kind $kind; choose dma, critical, other_line or no_strobe"
     }
+    memory_profile_capture_trigger $csv_file $kind [dict get $bits $kind] 0
+}
+
+proc capture_memory_owner_trace {csv_file {kind audio}} {
+    set bits [dict create audio 4 audio_other_fill 5 held 6]
+    if {![dict exists $bits $kind]} {
+        error "Unknown owner trace kind $kind; choose audio, audio_other_fill or held"
+    }
+    memory_profile_capture_trigger $csv_file $kind [dict get $bits $kind] 1
+}
+
+proc memory_profile_capture_trigger {csv_file kind bit owner_required} {
     lassign [memory_profile_target $csv_file] csv_file ila
     set trace [get_hw_probes -of_objects $ila -filter {NAME =~ *prof_trace*}]
     set trigger [get_hw_probes -of_objects $ila -filter {NAME =~ *prof_trigger*}]
     if {[llength $trace] != 1 || [llength $trigger] != 1} {
         error "Read-stall trace probes are missing; program the targeted trace BIT and matching LTX"
+    }
+    set name [get_property NAME $trigger]
+    if {{TRIGGER_COMPARE_VALUE} ni [list_property $trigger]} {
+        error "Trigger probe $name is not trigger-capable; check BIT/LTX pairing"
+    }
+    set width [get_property PROBE_PORT_BIT_COUNT $trigger]
+    if {$width ni {4 7}} {
+        error "Unexpected trigger probe width '$width' for $name; expected 4 or 7 bits"
+    }
+    if {$owner_required && $width != 7} {
+        error "Audio/owner triggers require the updated seven-bit-trigger BIT/LTX. With the existing image use capture_memory_read_trace with dma or other_line."
     }
     reset_hw_ila $ila
     if {[get_property CONTROL.DATA_DEPTH $ila] != 1024} {
@@ -47,7 +69,9 @@ proc capture_memory_read_trace {csv_file {kind dma}} {
     }
     set_property CONTROL.CAPTURE_MODE ALWAYS $ila
     set_property CONTROL.TRIGGER_POSITION 256 $ila
-    set_property TRIGGER_COMPARE_VALUE [dict get $comparisons $kind] $trigger
+    set position [expr {$width - 1 - $bit}]
+    set comparison [string replace [string repeat X $width] $position $position 1]
+    set_property TRIGGER_COMPARE_VALUE "eq${width}'b$comparison" $trigger
     puts "Arming $kind read-stall trace: 256 pre-trigger and 768 trigger/post-trigger clocks."
     run_hw_ila $ila
     wait_on_hw_ila -timeout 2 $ila

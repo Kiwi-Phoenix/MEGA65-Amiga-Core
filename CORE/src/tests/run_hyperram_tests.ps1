@@ -19,8 +19,6 @@ try {
         'CORE\src\RTL\vhdl\Amiga_ROM.vhd',
         'CORE\src\RTL\vhdl\chip_ram_cache3.vhd',
         'CORE\src\RTL\vhdl\Amiga_Clk.vhd',
-        'CORE\src\RTL\vhdl\memory_profile.vhd',
-        'CORE\src\tests\memory_profile_tb.vhd',
         'CORE\src\tests\cache_fill_tb.vhd',
         'CORE\src\RTL\vhdl\ramctrl_hyperram.vhd',
         'CORE\src\RTL\vhdl\sdram_pkg.vhd',
@@ -38,18 +36,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'VHDL analysis failed' }
     & (Join-Path $VivadoBin 'xvlog.bat') (Join-Path $VivadoBin '..\data\verilog\src\glbl.v')
     if ($LASTEXITCODE -ne 0) { throw 'Xilinx global simulation model analysis failed' }
-    & (Join-Path $VivadoBin 'xelab.bat') -mt 4 memory_profile_tb -s memory_profile
-    if ($LASTEXITCODE -ne 0) { throw 'Memory profile elaboration failed' }
-    & (Join-Path $VivadoBin 'xsim.bat') memory_profile -runall -log memory_profile.log
-    if ($LASTEXITCODE -ne 0 -or
-        -not (Select-String -Path memory_profile.log -SimpleMatch 'PASS: memory profile' -Quiet)) {
-        throw 'Memory profile simulation did not reach PASS'
-    }
     & (Join-Path $VivadoBin 'xelab.bat') -mt 4 cache_fill_tb -s cache_fill
     if ($LASTEXITCODE -ne 0) { throw 'Cache fill test elaboration failed' }
     & (Join-Path $VivadoBin 'xsim.bat') cache_fill -runall -log cache_fill.log
     if ($LASTEXITCODE -ne 0 -or
-        -not (Select-String -Path cache_fill.log -SimpleMatch 'PASS: cache early restart' -Quiet)) {
+        -not (Select-String -Path cache_fill.log -SimpleMatch 'PASS: different-set hit under fill' -Quiet)) {
         throw 'Cache fill simulation did not reach PASS'
     }
     & (Join-Path $VivadoBin 'xelab.bat') -mt 4 cache_dma_stride_tb -s cache_dma_stride
@@ -97,7 +88,7 @@ try {
             throw "Simulation did not reach PASS ($bypass)"
         }
     }
-    Write-Host "Memory profile, cache, mapping and selected backend regressions passed. Simulator outputs: $BuildDirectory"
+    Write-Host "Cache, mapping and selected backend regressions passed. Simulator outputs: $BuildDirectory"
 }
 finally {
     Pop-Location

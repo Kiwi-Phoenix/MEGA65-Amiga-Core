@@ -41,8 +41,7 @@ entity chip_ram_cache3 is
         mem_din          : out std_logic_vector(15 downto 0);
         mem_dout         : in  std_logic_vector(15 downto 0);
         mem_rd_valid     : in  std_logic;
-        mem_busy         : in  std_logic;
-        trace_o          : out std_logic_vector(95 downto 0) := (others => '0')
+        mem_busy         : in  std_logic
     );
 end entity;
 
@@ -125,27 +124,11 @@ architecture rtl of chip_ram_cache3 is
     signal bypass_addr : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
     signal bypass_dirty : std_logic := '0';
     signal fill_ready : std_logic;
+    signal under_fill_hit, normal_hit : std_logic;
+    signal hit_data : std_logic_vector(15 downto 0);
 
 begin
 
-    trace_o(23 downto 0) <= std_logic_vector(resize(unsigned(chip_addr), 24));
-    trace_o(47 downto 24) <= std_logic_vector(resize(unsigned(miss_addr), 24));
-    trace_o(71 downto 48) <= std_logic_vector(resize(unsigned(cache_q_addr), 24));
-    trace_o(79 downto 72) <= std_logic_vector(resize(recv_cnt, 8));
-    trace_o(82 downto 80) <= std_logic_vector(to_unsigned(state_t'pos(state), 3));
-    trace_o(83) <= hit_comb;
-    trace_o(84) <= hit_ready;
-    trace_o(85) <= fill_ready;
-    trace_o(86) <= cache_q_valid;
-    trace_o(87) <= '1' when chip_addr(WORD_ADDR_W-1 downto LINE_OFFSET_W) =
-                               miss_addr(WORD_ADDR_W-1 downto LINE_OFFSET_W) else '0';
-    trace_o(88) <= '1' when offset_int < to_integer(recv_cnt) else '0';
-    trace_o(89) <= chip_req;
-    trace_o(90) <= chip_rd;
-    trace_o(92 downto 91) <= chip_we;
-    trace_o(93) <= cache_bypass;
-    trace_o(94) <= mem_rd_valid;
-    trace_o(95) <= mem_busy;
 
     assert INDEX_W >= 2
         report "chip_ram_cache3 requires INDEX_W >= 2 for two-way associativity"
@@ -231,22 +214,26 @@ begin
                            offset_int < to_integer(recv_cnt) and
                            cache_q_valid = '1' and cache_q_addr = chip_addr else '0';
 
-    chip_hit <= '1' when state = ST_HIT_RESPONSE and chip_rd = '1'
-                else hit_ready when state = ST_IDLE and chip_req = '1' and chip_rd = '1'
-                else '0';
+    -- A victim tag may still be valid while its data is being replaced.
+    under_fill_hit <= '1' when state = ST_WAIT_DATA and
+                               reset = '0' and idx_int /= miss_idx and
+                               hit_ready = '1' and chip_req = '1' and chip_rd = '1' and
+                               chip_we = "00" else '0';
+    normal_hit <= hit_ready when state = ST_IDLE and chip_req = '1' and chip_rd = '1'
+                  else under_fill_hit;
+    hit_data <= cache_q_hi_1 & cache_q_lo_1 when hit_way = '1'
+                else cache_q_hi_0 & cache_q_lo_0;
+    chip_hit <= '1' when state = ST_HIT_RESPONSE and chip_rd = '1' else normal_hit;
 
     chip_dout <= cache_q_hi_1 & cache_q_lo_1 when fill_ready = '1' and miss_way = '1'
                   else cache_q_hi_0 & cache_q_lo_0 when fill_ready = '1'
-                  else cache_q_hi_1 & cache_q_lo_1 when hit_way = '1' and state = ST_HIT_RESPONSE
-                  else cache_q_hi_0 & cache_q_lo_0 when state = ST_HIT_RESPONSE
-                  else cache_q_hi_1 & cache_q_lo_1 when hit_way = '1' and state = ST_IDLE and chip_req = '1' and chip_rd = '1' and hit_ready = '1'
-                  else cache_q_hi_0 & cache_q_lo_0 when state = ST_IDLE and chip_req = '1' and chip_rd = '1' and hit_ready = '1'
+                  else hit_data when state = ST_HIT_RESPONSE or normal_hit = '1'
                  else fetch_dout;
 
     chip_waitrequest <= '1' when chip_we /= "00" and
                                  (mem_busy = '1' or
                                   (state /= ST_IDLE and state /= ST_INVALIDATE))
-                        else '0' when state = ST_HIT_RESPONSE or fill_ready = '1'
+                        else '0' when state = ST_HIT_RESPONSE or fill_ready = '1' or under_fill_hit = '1'
                         else '0' when state = ST_BYPASS_RESPONSE and chip_addr = bypass_addr
                         else '0' when state = ST_IDLE and hit_ready = '1'
                         else '1' when state = ST_WAIT_DATA or state = ST_BYPASS_WAIT or
@@ -258,8 +245,7 @@ begin
                   else '1' when fill_ready = '1' and chip_req = '1' and chip_rd = '1'
                   else '1' when state = ST_HIT_RESPONSE and chip_rd = '1'
                   else '1' when state = ST_BYPASS_RESPONSE and chip_rd = '1' and chip_addr = bypass_addr
-                  else '1' when state = ST_IDLE and chip_req = '1' and chip_rd = '1' and hit_ready = '1'
-                  else '0';
+                  else normal_hit;
 
     mem_we   <= chip_we when state = ST_IDLE or state = ST_INVALIDATE else "00";
     mem_addr <= chip_addr;
@@ -352,6 +338,10 @@ begin
                         state <= ST_IDLE;
 
                     when ST_WAIT_DATA =>
+                        -- Leave LRU updates to the fill; both may complete on this edge.
+                        if under_fill_hit = '1' then
+                            fetch_dout <= hit_data;
+                        end if;
                         if mem_rd_valid = '1' then
                             if recv_cnt = LINE_SIZE - 1 then
                                 if miss_way = '0' then
