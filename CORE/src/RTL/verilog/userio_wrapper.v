@@ -28,15 +28,18 @@ module userio_wrapper(
 	,input             IO_STROBE
 	,output            IO_WAIT
 	,input      [15:0] IO_DIN
-
 	,output      [7:0] memory_config
-	,output      [4:0] chipset_config
-	,output      [3:0] floppy_config
+	,output      [5:0] chipset_config
+	,output      [4:0] floppy_config
+	,output 	 [11:0] floppy_ext_drive
+	,output     	   user_port_mode			// 1=MiSTer Floppy, 0=MT32Pi
+	,output 	 [1:0] snac_port
+	,output 	 [1:0] snac_af
 	,output      [2:0] scanline
 	,output      [1:0] ar
 	,output      [1:0] blver
 	,output      [5:0] ide_config
-	,output      [1:0] cpu_config
+	,output      [4:0] cpu_config
 	,output      [2:0] cache_config
 	,output            bootrom    // do the A1000 bootrom magic in gary.v
 	,output            usrrst     // user reset from osd module
@@ -81,6 +84,10 @@ userio userio_inst (
 	,.memory_config  (memory_config)
 	,.chipset_config (chipset_config)
 	,.floppy_config  (floppy_config)
+	,.floppy_ext_drive (floppy_ext_drive)
+	,.user_port_mode (user_port_mode)
+	,.snac_port      (snac_port)
+	,.snac_af        (snac_af)
 	,.scanline       (scanline)
 	,.ar             (ar)
 	,.blver          (blver)

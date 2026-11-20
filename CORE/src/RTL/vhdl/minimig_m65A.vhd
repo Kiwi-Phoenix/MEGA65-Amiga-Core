@@ -184,7 +184,7 @@
             toccata_aud_right   : out std_logic_vector(15 downto 0);                     -- toccata right audio channel
 
             -- User I/O
-            cpucfg              : out std_logic_vector(1 downto 0);                      -- User I/O CPU configuration control    
+            cpucfg              : out std_logic_vector(4 downto 0);                      -- User I/O CPU configuration control    
             cachecfg            : out std_logic_vector(2 downto 0);                      -- User I/O cache configuration control
             memcfg              : out std_logic_vector(6 downto 0);
             bootrom             : out std_logic;                                         -- User I/O bootrom configuration control - do the A1000 bootrom magic in gary.v
@@ -451,7 +451,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         toccata_aud_left    : std_logic_vector(15 downto 0);                    -- toccata left audio channel  
         toccata_aud_right   : std_logic_vector(15 downto 0);                    -- toccata right audio channel 
         --User I/O
-        cpucfg              : std_logic_vector(1 downto 0);                     -- User I/O CPU configuration control    
+        cpucfg              : std_logic_vector(4 downto 0);                     -- User I/O CPU configuration control    
         cachecfg            : std_logic_vector(2 downto 0);                     -- User I/O cache configuration control
         memcfg              : std_logic_vector(6 downto 0);
         bootrom             : std_logic;                                        -- User I/O bootrom configuration control - do the A1000 bootrom magic in gary.v
@@ -559,13 +559,13 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             fire1                       : std_logic;                                        -- User IO fire button 1
             aud_mix                     : std_logic_vector(1 downto 0);                     -- User IO audio mix control
             memory_config               : std_logic_vector(7 downto 0);                     -- User IO memory configuration control   
-            chipset_config              : std_logic_vector(4 downto 0);                     -- User IO chipset configuration control
-            floppy_config               : std_logic_vector(3 downto 0);                     -- User IO floppy configuration control
+            chipset_config              : std_logic_vector(5 downto 0);                     -- User IO chipset configuration control
+            floppy_config               : std_logic_vector(4 downto 0);                     -- User IO floppy configuration control
             scanline                    : std_logic_vector(2 downto 0);                     -- User IO scanline
             ar                          : std_logic_vector(1 downto 0);              
             blver                       : std_logic_vector(1 downto 0);
             ide_config                  : std_logic_vector(5 downto 0);                     -- User IO IDE configuration control
-            cpu_config                  : std_logic_vector(1 downto 0);                     -- User IO CPU configuration control
+            cpu_config                  : std_logic_vector(4 downto 0);                     -- User IO CPU configuration control
             cache_config                : std_logic_vector(2 downto 0);                     -- User IO cache configuration control
             bootrom                     : std_logic;                                        -- User IO bootrom configuration control - do the A1000 bootrom magic in gary.v
             usrrst                      : std_logic; 
@@ -998,7 +998,8 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
        int.sys_reset   <= sysctrl.reset;                                -- stretched/synchronous reset from syscontrol
        int.reset       <= int.sys_reset or (not ip.cpu_reset_in_n);     -- global core reset (active high)  
 
-       int.cpu_reset   <= int.reset or userio.cpurst;                   -- cpu reset request (active high)
+       -- As minimig.v: the CPU's own RESET instruction resets the chipset but
+       -- must not reset the CPU (TG68K would restart mid-Kickstart).
        int.cpu_reset_n <= not int.cpu_reset;                            -- cpu reset request (active low)
        op.rst_out      <= int.reset;                                    -- Map to out port for external reset signal
 
@@ -1112,11 +1113,21 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         end if;
     end process;
 
+    -- CPU reset: two-stage register of cpurst | sys_reset, as minimig.v _rst.
+    cpu_reset_proc: process (ip.clk)
+        variable r : std_logic := '1';
+    begin
+        if rising_edge(ip.clk) then
+            int.cpu_reset <= r;
+            r := int.sys_reset or userio.cpurst;
+        end if;
+    end process;
+
     -- Kickstart Overlay Control Process
     kickstart_overlay_proc: process (ip.clk)
     begin
         if rising_edge(ip.clk) then
-            if int.cpu_reset = '1' then
+            if int.cpu_reset = '1' or ip.cpu_reset_in_n = '0' then
                 int.ovl <= '1';
             elsif gary.sel_cia_a = '1' and (bridge.lwr = '1' or bridge.hwr = '1') then
                 int.ovl <= '0';
@@ -1495,7 +1506,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,data            => bridge.data
             ,data_out        => bridge.data_out
             ,data_in         => int.cpu_data_in
-            ,cpu_reset       => int.cpu_reset 
+            ,cpu_reset       => int.cpu_reset_n    -- bridge port is _cpu_reset (active low)
             ,cpu_halt        => userio.cpuhlt
             ,host_cs         => userio.host_cs
             ,host_adr        => userio.host_adr(23 downto 1)
@@ -1555,7 +1566,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
                  clk             => ip.clk
                 ,clk7_en         => ip.clk7_en
                 ,clk7n_en        => ip.clk7n_en                        
-                ,cpu_rst         => int.cpu_reset_n
+                ,cpu_rst         => int.cpu_reset      -- active high, as minimig.v .cpu_rst(!_cpu_reset)
                 ,cpu_address_in  => bridge.address_out
                 ,cpu_as          => ip.cpu_as_n
                 ,cpu_rd          => bridge.rd

@@ -29,13 +29,14 @@ entity main is
       G_ADF_BASE_DF0          : std_logic_vector(21 downto 0);  -- df0 image HyperRAM word base
       G_ADF_BASE_DF1          : std_logic_vector(21 downto 0);  -- df1 image HyperRAM word base
       G_ADF_BASE_DF2          : std_logic_vector(21 downto 0);  -- df2 image HyperRAM word base
-      G_SDRAM                : boolean := false
+      G_SDRAM                 : boolean := false
    );
    port (
       clk_main_i              : in  std_logic;
       hr_clk_i                : in  std_logic;
       hr_rst_i                : in  std_logic;
       ram_hyperram_i          : in std_logic := '1';
+      ram_backend_ready_o     : out std_logic;
       sdram_clk_i             : in std_logic := '0';
       sdram_sample_clk_i      : in std_logic := '0';
       sdram_rst_i             : in std_logic := '1';
@@ -72,6 +73,8 @@ entity main is
       -- Applied below as a perceptual, loudness-linear attenuation on the final
       -- Paula mix, so it affects the HDMI and analog audio outputs equally.
       audio_volume_i          : in  natural range 0 to 20;
+      -- OSM "Mute Sound" toggle; ORed with the CTRL+MEGA+M keyboard mute
+      audio_mute_i            : in  std_logic;
 
       -- Paula output filters + stereo crossfeed (OSM "Audio" section): static
       -- bits from mega65.vhd, applied in audio_filters.vhd between Paula and
@@ -137,6 +140,16 @@ entity main is
       -- '0' = chip-RAM-only A500. Static OSM bit, sampled by amiga_config while the
       -- Amiga is in reset and encoded in the replayed userio memory config (GitHub #20).
       slow_ram_i              : in  std_logic;
+
+      -- Chip RAM configuration based on the OSM RAMCHIP selection.
+      chip_ram_cfg_i          : in std_logic_vector(1 downto 0);
+      -- SLOW RAM configuration based on the OSM RAMSLOW selection.
+      slow_ram_cfg_i          : in std_logic_vector(1 downto 0);
+
+      -- Chipset configuration based on the OSM CHIPSET selection.
+      chipset_cfg_i            : in std_logic_vector(4 downto 0);
+      -- CPU configuration based on the OSM CPU selection.
+      cpu_cfg_i                : in std_logic_vector(7 downto 0);
 
       -- Hardware Floppy (the MEGA65's real internal drive as an Amiga unit).
       -- Drive map from the OSM "Drive Settings" submenu (static in clk_main;
@@ -258,6 +271,7 @@ type ip_type is record
       clk_main_speed_i        : natural;
       video_retro15khz_i      : std_logic;
       audio_volume_i          : natural range 0 to 20;
+      audio_mute_i            : std_logic;
       audio_a500_filter_i     : std_logic;
       audio_led_filter_i      : std_logic;
       audio_stereo_mix_i      : std_logic_vector(1 downto 0);
@@ -275,7 +289,16 @@ type ip_type is record
       keyboard_mode_i         : std_logic;
       -- Slow RAM (A501) toggle: '1' = 512 KB Slow RAM at $C00000 present (default), '0' = not present
       slow_ram_i              : std_logic;
-      -- Hardware Floppy (the MEGA65's real internal drive as an Amiga unit).
+      -- Chip RAM configuration based on the OSM RAMCHIP selection.
+      chip_ram_cfg_i           : std_logic_vector(1 downto 0);
+      -- SLOW RAM configuration based on the OSM RAMSLOW selection.
+      slow_ram_cfg_i           : std_logic_vector(1 downto 0);
+      -- Configuration of the Amiga chipset (C_MENU_CHIPSET)
+      chipset_cfg_i            : std_logic_vector(4 downto 0);
+      -- CPU configuration based on the OSM CPU selection.
+      cpu_cfg_i                : std_logic_vector(7 downto 0);
+
+      -- Hardware Floppy (the MEGA65's real internal drive as an Amiga unit).      
       drv_count_i             : std_logic_vector(1 downto 0);  -- Amiga units minus one
       hwf_adf_en_i            : std_logic_vector(2 downto 0);  -- unit is a simulated drive
       hwf_phys_unit_i         : std_logic_vector(1 downto 0);  -- unit of the physical drive
@@ -523,6 +546,8 @@ end record;
    signal mouse_btn        : std_logic_vector(2 downto 0);
    signal kbd_mouse_rmb    : std_logic;   -- right mouse button substitute key held
                                           -- (RUN/STOP, or ARROW-UP in Amiga mode)
+   signal kbd_mute_toggle  : std_logic;   -- CTRL+MEGA+M pressed (one-cycle pulse)
+   signal kbd_mute         : std_logic := '0';
 
    -- Hardware Floppy: one-hot mask of the physical unit for paula_floppy's
    -- status muxes (0000 whenever the feature is off = bit-identical core)
@@ -561,6 +586,7 @@ begin
       ip.clk_main_speed_i        <= clk_main_speed_i;    -- Not used in the current implementation
       ip.video_retro15khz_i      <= video_retro15khz_i;
       ip.audio_volume_i          <= audio_volume_i;
+      ip.audio_mute_i            <= audio_mute_i;
       ip.audio_a500_filter_i     <= audio_a500_filter_i;
       ip.audio_led_filter_i      <= audio_led_filter_i;
       ip.audio_stereo_mix_i      <= audio_stereo_mix_i;
@@ -575,6 +601,10 @@ begin
       ip.kb_key_pressed_n_i      <= kb_key_pressed_n_i;
       ip.keyboard_mode_i         <= keyboard_mode_i;
       ip.slow_ram_i              <= slow_ram_i;
+      ip.chip_ram_cfg_i          <= chip_ram_cfg_i;
+      ip.slow_ram_cfg_i          <= slow_ram_cfg_i;
+      ip.chipset_cfg_i           <= chipset_cfg_i;
+      ip.cpu_cfg_i               <= cpu_cfg_i;
       ip.drv_count_i             <= drv_count_i;
       ip.hwf_adf_en_i            <= hwf_adf_en_i;
       ip.hwf_phys_unit_i         <= hwf_phys_unit_i;
@@ -784,6 +814,10 @@ begin
          clk_main_i       => ip.clk_main_i,
          reset_i          => amiga_rst,
          slow_ram_i       => ip.slow_ram_i,
+         chip_ram_cfg_i   => ip.chip_ram_cfg_i,
+         slow_ram_cfg_i   => ip.slow_ram_cfg_i,
+         chipset_cfg_i    => ip.chipset_cfg_i,
+         cpu_cfg_i        => ip.cpu_cfg_i,
          -- how many Amiga units the Drive Settings "Drives" radio selects,
          -- minus one (C_MENU_DRIVES_* in mega65.vhd); independent of what
          -- each unit is. The standard configuration is one unit.
@@ -1004,6 +1038,7 @@ begin
          kms_level_o        => kms_level,
          kbd_ack_i          => kbd_ack,
          core_reset_o       => kbd_core_reset,
+         mute_toggle_o      => kbd_mute_toggle,
          mouse_rmb_o        => kbd_mouse_rmb
       ); -- i_keyboard
 
@@ -1238,6 +1273,7 @@ Amiga : entity work.amiga_M65
       -- ,dbg_hr_i            => dbg_hr_i
       ,hr_reset            => hr_rst_i
       ,ram_hyperram_i      => ram_hyperram_i
+      ,ram_backend_ready_o => ram_backend_ready_o
       ,sdram_clk_i         => sdram_clk_i
       ,sdram_sample_clk_i  => sdram_sample_clk_i
       ,sdram_rst_i         => sdram_rst_i
@@ -1428,6 +1464,21 @@ Amiga : entity work.amiga_M65
    -- the volume affects both outputs equally. Paula's own per-channel volume
    -- registers and the 4-channel mix stay untouched upstream: this stage is
    -- the volume knob on the monitor, not part of the simulated machine.
+   -- Keyboard mute (CTRL+MEGA+M) flips on each press. It survives soft, warm
+   -- and OSM-triggered cold boots and is cleared only by the M2M hard reset,
+   -- so the core never powers up silent unless the OSM "Mute Sound" says so.
+   kbd_mute_proc : process (ip.clk_main_i)
+   begin
+      if rising_edge(ip.clk_main_i) then
+         if kbd_mute_toggle = '1' then
+            kbd_mute <= not kbd_mute;
+         end if;
+         if ip.reset_hard_i = '1' then
+            kbd_mute <= '0';
+         end if;
+      end if;
+   end process kbd_mute_proc;
+
    audio_volume_proc : process (ip.clk_main_i)
       variable gain   : signed(16 downto 0);
       variable prod_l : signed(32 downto 0);
@@ -1435,6 +1486,9 @@ Amiga : entity work.amiga_M65
    begin
       if rising_edge(ip.clk_main_i) then
          gain          := signed('0' & std_logic_vector(C_VOL_LUT(ip.audio_volume_i)));
+         if ip.audio_mute_i = '1' or kbd_mute = '1' then
+            gain := (others => '0');
+         end if;
          prod_l        := flt_audio_l * gain;               -- signed(16) x signed(17) = signed(33)
          prod_r        := flt_audio_r * gain;
          op.audio_left_o  <= prod_l(30 downto 15);             -- arithmetic >>15: back to signed(16)

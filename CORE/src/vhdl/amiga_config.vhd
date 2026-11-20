@@ -169,6 +169,15 @@ entity amiga_config is
       -- takes effect during the Amiga-local cold boot requested by amiga_cold_boot.vhd.
       slow_ram_i       : in  std_logic;
 
+      -- Chip RAM configuration based on the OSM RAMCHIP selection.
+      chip_ram_cfg_i          : in std_logic_vector(1 downto 0);
+      -- SLOW RAM configuration based on the OSM RAMSLOW selection.
+      slow_ram_cfg_i          : in std_logic_vector(1 downto 0);      
+      -- Chipset configuration based on the OSM CHIPSET selection.
+      chipset_cfg_i           : in std_logic_vector(4 downto 0);
+      -- CPU configuration based on the OSM CPU selection.
+      cpu_cfg_i               : in std_logic_vector(7 downto 0);
+
       -- Floppy drive count minus one for command 0xF7 bits [3:2] ("FF - drive number"):
       -- "00" = df0: only, "01" = df0: + df1:, "10" = df0: to df2:. Driven by the "Drives"
       -- radio of the Drive Settings menu (drv_count_i of main.vhd); sampled like
@@ -187,6 +196,9 @@ entity amiga_config is
 end entity amiga_config;
 
 architecture synthesis of amiga_config is
+   -- DJR Temp for memory configuration overrides   
+   -- constant C_CHIP_RAM_CFG  : std_logic_vector(1 downto 0) := "11"; -- Diagnostic: minimum 512 KB Chip RAM
+   -- constant C_SLOW_RAM_CFG  : std_logic_vector(1 downto 0) := "00"; -- Diagnostic: disable Slow RAM
 
    -- One configuration transfer = command word + one payload word
    type t_cfg_entry is record
@@ -200,7 +212,7 @@ architecture synthesis of amiga_config is
    constant C_SEQ : t_cfg_seq := (
       0 => (cmd => x"F1", payload => x"0007"),  -- cpuhlt=1 cpurst=1 usrrst=1: halt CPU, hold sys_reset
       1 => (cmd => x"F3", payload => x"0000"),  -- chipset "XXXGEANT" = 0: OCS, A500 (not A1000), PAL
-      2 => (cmd => x"F4", payload => x"0000"),  -- cpu "XXXXKCTT" = 0: 68000, no cache, no fast-kick
+      2 => (cmd => x"F4", payload => x"0000"),  -- cpu "SSPCCCTT" = 0: 68000, no cache, no fast-kick
       3 => (cmd => x"F5", payload => x"0004"),  -- memory "XHFFSSCC" = 0x04: 512K chip, 512K slow,
                                                 --   0 fast, no HRTmon (default 0x05 = 1M chip!).
                                                 --   Bit 2 (SS[0], the 512K slow RAM) is
@@ -243,6 +255,14 @@ architecture synthesis of amiga_config is
       end if;
    end function f_max;
 
+   -- index of the 0xF3 chipset-config entry in C_SEQ: its payload bits [1:0] are taken from chipset_cfg_i
+   -- rather than a fixed constant value.
+   constant C_IDX_CHIPSET : natural := 1;  
+
+   -- index of the 0xF4 CPU-config entry in C_SEQ: its payload bits [7:0] are taken from cpu_cfg_i
+   -- rather than a fixed constant value.
+   constant C_IDX_CPUCFG : natural := 2;
+
    -- index of the 0xF5 memory-config entry in C_SEQ: its payload bit 2 (SS[0] = 512KB
    -- slow RAM) is not taken from the constant but from slow_ram_q (OSM toggle)
    constant C_IDX_MEMCFG : natural := 3;
@@ -261,6 +281,12 @@ architecture synthesis of amiga_config is
    signal floppy_drives_q : std_logic_vector(1 downto 0) := "01";
 
 begin
+   -- DJR Temp for memory configuration check
+   -- assert to_integer(unsigned(C_CHIP_RAM_CFG)) + 1 +
+   --        to_integer(unsigned(C_SLOW_RAM_CFG)) <= 4
+   --    report "Configured Chip and Slow RAM exceed the 2MB machine allocation"
+   --    severity failure;
+
 
    fsm_proc : process (clk_main_i)
    begin
@@ -323,9 +349,30 @@ begin
             -- after the pacing delay issue the payload strobe (latched at bcnt=0)
             when ST_PAYLOAD =>
                io_din_o <= C_SEQ(idx).payload;
+               -- DJR Temp change for memory config override.  Will need to change for OSM config.
+               -- if idx = C_IDX_MEMCFG then
+               --    io_din_o(2) <= slow_ram_q;      -- SS[0]: '1' = 512KB slow RAM, '0' = none
+               -- end if;
+
                if idx = C_IDX_MEMCFG then
-                  io_din_o(2) <= slow_ram_q;      -- SS[0]: '1' = 512KB slow RAM, '0' = none
+                  -- io_din_o(1 downto 0) <= C_CHIP_RAM_CFG;
+                  io_din_o(1 downto 0) <= chip_ram_cfg_i;
+
+                  if slow_ram_q = '1' then
+                     io_din_o(3 downto 2) <= slow_ram_cfg_i;
+                  else
+                     io_din_o(3 downto 2) <= "00";
+                  end if;
+               end if;   
+
+               if idx = C_IDX_CHIPSET then
+                  io_din_o(4 downto 0) <= chipset_cfg_i;
                end if;
+               
+               if idx = C_IDX_CPUCFG then
+                  io_din_o(7 downto 0) <= cpu_cfg_i;
+               end if;
+
                if idx = C_IDX_FLOPPY then
                   io_din_o(3 downto 2) <= floppy_drives_q;  -- FF: drive count - 1
                end if;

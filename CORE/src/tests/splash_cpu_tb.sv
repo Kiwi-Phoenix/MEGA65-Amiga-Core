@@ -26,7 +26,7 @@ module splash_cpu_tb;
         else begin ph1 <= c1 & c3; ph2 <= ~c1 & ~c3; end
     end
     cpu_wrapper #(.A500_ONLY(1)) dut (
-        .reset(reset_n), .reset_out(reset_out), .clk(clk), .ph1(ph1), .ph2(ph2),
+        .reset(reset_n), .reset_out(reset_out), .clk(clk), .ph1(ph1), .ph2(ph2), .phase_hold(1'b0),
         .cpucfg(5'b0), .ntsc(1'b0), .fastramcfg(3'b0), .cachecfg(3'b0),
         .bootrom(1'b0), .chip_addr(addr), .chip_dout(din), .chip_din(dout),
         .chip_as(as_n), .chip_uds(uds_n), .chip_lds(lds_n), .chip_rw(rw),

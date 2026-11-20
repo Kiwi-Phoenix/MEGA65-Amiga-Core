@@ -27,7 +27,8 @@
 // AExp has no dedicated CPU SDRAM/DDR port or expansion-card backends.
 // Machine RAM, including HyperRAM, is reached through the Minimig chip bus.
 module cpu_wrapper #(
-	parameter A500_ONLY = 0
+	parameter A500_ONLY = 0,
+	parameter A500_68020 = 0
 )
 (
 	input             reset,
@@ -36,7 +37,7 @@ module cpu_wrapper #(
 	input             clk,
 	input             ph1,
 	input             ph2,
-
+	input             phase_hold,    // Amiga_Clk is holding the C3 data phase for RAM
 	input       [4:0] cpucfg,
 	input             ntsc,
 	input       [2:0] fastramcfg,
@@ -117,6 +118,8 @@ assign dcache_sw_en = 1'b1;
 wire        ec020      = (cpucfg[1:0] == 2'b11) & cpucfg[2];
 wire        ec030      = (cpucfg[1:0] == 2'b10) & cpucfg[2];
 wire        z3cpu      = cpucfg[1] & ~ec020;
+// CPU selection is independent of the direct memory and expansion paths.
+wire        use_tg68   = A500_ONLY ? A500_68020 && cpucfg[1:0] == 2'b11 : |cpucfg[1:0];
 wire [31:0] cpu_addr_m = ec020 ? {8'd0, cpu_addr_p[23:0]} : cpu_addr_p;
 
 wire   ramsel_i     = !A500_ONLY & cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
@@ -194,7 +197,7 @@ reg  [15:0] chip_data;
 reg  [31:0] vbr;
 
 always @* begin
-	if(!A500_ONLY && cpucfg[1:0]) begin
+	if(use_tg68) begin
 		cpu_dout     = cpu_dout_p;
 		cpu_addr     = cpu_addr_m;
 		cpustate     = cpustate_p;
@@ -213,7 +216,7 @@ always @* begin
 		chip_long    = c_long;
 		chip_din2    = cpu_dout_p;
 		chip_data    = chipdout_i;
-		fastchip_sel = cpu_req & (!cpu_addr_m[31:24] | rtg_reg_sel) & ~req_gate;
+		fastchip_sel = !A500_ONLY & cpu_req & (!cpu_addr_m[31:24] | rtg_reg_sel) & ~req_gate;
 		fastchip_lw  = longword;
 	end
 	else begin
@@ -266,6 +269,9 @@ wire        skipfetch;
 wire  [2:0] fc_p;
 wire        cacr_wr;
 wire  [5:0] caar;
+wire        cpu030 = (cpucfg[1:0] == 2'b10);
+wire        clkena_p_throttled;
+reg   [2:0] cpu_ipl;
 
 TG68KdotC_Kernel
 #(
@@ -283,7 +289,8 @@ cpu_inst_p
   .clkena_in(clkena_p_throttled),
   .data_in(cpu_din),
   .ipl(cpu_ipl),
-  .ipl_autovector(1),
+  .ipl_autovector(1'b1),
+  .berr(1'b0),
   .regin_out(),
   .addr_out(cpu_addr_p),
   .data_write(cpu_dout_p),
@@ -376,7 +383,6 @@ always @(posedge clk) begin
 	end
 end
 
-wire cpu030        = (cpucfg[1:0] == 2'b10);
 wire stock_speed   = cpucfg[2] & (cpucfg[1:0] == 2'b11);
 (* keep *) wire clkena_p_thr;
 (* keep *) wire clkena_p_rest;
@@ -411,7 +417,7 @@ cpu_cycles cycles
 reg as_o_d = 1;
 always @(posedge clk) begin
 	as_o_d <= as_o;
-	if (!A500_ONLY && cpucfg[1:0]) ar_fetch <= clkena_p_throttled & (cpustate_p == 0) & ~skip_rd & ~req_gate &
+	if (use_tg68) ar_fetch <= clkena_p_throttled & (cpustate_p == 0) & ~skip_rd & ~req_gate &
 	                             ~(cpu_addr_m[31:19] == {8'h00, 5'b10101});
 	else             ar_fetch <= as_o_d & ~as_o & (fc_o[1:0] == 2'b10) & ~(cpu_addr_o[23:19] == 5'b10101);
 end
@@ -426,7 +432,7 @@ end
 wire req_gate = cyc_hold & ~inflight;
 assign clkena_p_thr  = cpu_req ? ~req_gate : ~cyc_hold;
 assign clkena_p_rest = (~cpu_req | chipready | fastchip_ready) & clkena_p_thr;
-wire clkena_p_throttled = clkena_p_rest | (ramready & clkena_p_thr);
+assign clkena_p_throttled = clkena_p_rest | (ramready & clkena_p_thr);
 
 assign s21_en    = cpu030;
 assign ramlong1  = long_cand & s21_en & sel_zram & ~sel_rtg & ~sel_dd & ~req_gate;
@@ -434,16 +440,19 @@ assign ramdin_lo = cpu_dout_lo_p;
 assign long_ack  = ramlong1 & ramready_l;
 
 reg       chipreq;
-reg [2:0] cpu_ipl;
 always @(posedge clk) begin
 	chipreq <= cpu_req & ~ramsel_i & ~fastchip_selack & ~req_gate & ~skip_rd & ~ic_nq;
 	cpu_ipl <= ipl_i;
 end
 
-reg ph1n, ph2n;
+// ph1 arrives on the first clock of the C3 data phase. When Amiga_Clk holds that
+// phase for RAM, defer the TG68K bus step until the release edge, so it keeps its
+// strobes asserted and samples the bridge's data only after the RAM returns it.
+reg ph1n, ph2n, ph1_pend;
 always @(posedge clk) begin
-	ph1n <= ph1;
-	ph2n <= ph2;
+	ph1n     <= (ph1 | ph1_pend) & ~phase_hold;
+	ph1_pend <= (ph1 | ph1_pend) &  phase_hold;
+	ph2n     <= ph2;
 end
 
 wire c32 = chip32_en & longword & ~uds_in & ~lds_in & ~|cpu_addr_m[1:0] & ~|cpu_addr_m[31:21] &

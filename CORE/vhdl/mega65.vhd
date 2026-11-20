@@ -77,7 +77,7 @@ port (
 
    hr_clk_i                : in  std_logic;
    hr_rst_i                : in  std_logic;
-   ram_hyperram_i          : in std_logic := '1';
+   -- ram_hyperram_i          : in std_logic := '1';
    sdram_clk_i             : in std_logic := '0';
    sdram_sample_clk_i      : in std_logic := '0';
    sdram_rst_i             : in std_logic := '1';
@@ -290,6 +290,27 @@ signal main_volume            : natural range 0 to 20;
 
 -- Stereo crossfeed: OSM "Stereo" radio decoded into MiSTer's aud_mix encoding
 signal main_stereo_mix        : std_logic_vector(1 downto 0);
+
+-- RAM Pipeline selection signal
+-- signal ram_hyperram_i          : std_logic := '1';  -- 1 = HyperRAM selected, 0 = SDRAM
+signal hyper_ram_cfg          : std_logic;  -- Configuration of Hyper RAM (C_MENU_HYPER)
+
+
+-- CHIP RAM configuration signal
+signal chip_ram_cfg            : std_logic_vector(1 downto 0);  -- Configuration of CHIP RAM (C_MENU_RAMCHIP)
+-- SLOW RAM configuration signal
+signal slow_ram_cfg            : std_logic_vector(1 downto 0);  -- Configuration of SLOW RAM (C_MENU_RAMSLOW)
+-- Chipset configuration signals
+signal chipset_cfg              : std_logic_vector(4 downto 0);  -- Configuration of the Amiga chipset (C_MENU_CHIPSET)
+-- CPU configuration signals
+signal cpu_cfg                  : std_logic_vector(7 downto 0);  -- Configuration of the CPU (C_MENU_CPU)
+signal slow_ram_supported       : std_logic_vector(1 downto 0);
+signal ram_backend_ready        : std_logic;
+subtype t_machine_config is std_logic_vector(18 downto 0);
+-- {HyperRAM, A501, Chip[1:0], Slow[1:0], chipset[4:0], CPU[7:0]}.
+constant C_MACHINE_DEFAULT : t_machine_config := "11" & "00" & "00" & "00100" & x"00";
+signal machine_config_applied   : t_machine_config;
+
 
 -- ADF floppy: track engine's HyperRAM read/write port (main_clk side, post
 -- avm_cache in main.vhd) and the mount status CDC'd from the QNICE domain
@@ -719,7 +740,8 @@ constant C_MENU_SLOWRAM       : natural := 63;
 
 -- Amiga core configuration constants follow here
 -- RAM Pipeline 
-constant C_MENU_RAMPIPE_HYPERRAM : natural := 162;
+constant C_MENU_RAMPIPE_HYPERRAM : natural := 161;
+constant C_MENU_RAMPIPE_SDRAM    : natural := 162;
 
 -- CPU Configuration
 subtype C_MENU_CPU is natural range 169 downto 168; -- CPU selection bits: "00" = 68000, "01" = 68020 "10" = 68030, "11" = reserved
@@ -731,6 +753,7 @@ subtype C_MENU_CHIPSET is natural range 177 downto 175; -- Chipset selection bit
 subtype C_MENU_RAMCHIP is natural range 186 downto 183; -- CHIP RAM selection bits: "00" = 512 KB (Default Non-Selectable), "01" = 1 MB, "10" = 1.5 MB, "11" = 2 MB
 -- Slow RAM Configuration
 subtype C_MENU_RAMSLOW is natural range 195 downto 192; -- Slow RAM selection bits: "00" = off, "01" = 512 KB, "10" = 1 MB, "11" = 1.5mb (max) 
+
 
 
 
@@ -845,6 +868,36 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
    osm_key_b_o <= 63 when main_osm_control_i(C_MENU_OSMKEY_COMBO) = '1' else 67;
    osm_combo_o <= main_osm_control_i(C_MENU_OSMKEY_COMBO);
 
+   -- HyperRAM is also the fallback before the OSM publishes a valid selection.
+   hyper_ram_cfg <= '0' when G_BOARD /= "MEGA65_R3" and
+                             main_osm_control_i(C_MENU_RAMPIPE_SDRAM) = '1' and
+                             main_osm_control_i(C_MENU_RAMPIPE_HYPERRAM) = '0' else '1';
+
+   -- Decode CHIP ram configuration based on the OSM RAMCHIP selection
+   chip_ram_cfg <= "01" when main_osm_control_i(C_MENU_RAMCHIP) = "0010" else
+                   "10" when main_osm_control_i(C_MENU_RAMCHIP) = "0100" else
+                   "11" when main_osm_control_i(C_MENU_RAMCHIP) = "1000" else
+                   "00"; -- default configuration
+
+   -- Decode SLOW RAM configuration based on the OSM RAMSLOW selection
+   slow_ram_cfg <= "01" when main_osm_control_i(C_MENU_RAMSLOW) = "0010" else
+                   "10" when main_osm_control_i(C_MENU_RAMSLOW) = "0100" else
+                   "11" when main_osm_control_i(C_MENU_RAMSLOW) = "1000" else
+                   "00"; -- default configuration
+   -- Guard against stale settings when a saved 1.5 MiB selection is hidden.
+   slow_ram_supported <= "10" when hyper_ram_cfg = '1' and slow_ram_cfg = "11" else slow_ram_cfg;
+
+   -- Decode CHIPSET configuration based on the OSM CHIPSET selection
+   chipset_cfg <= "00100" when main_osm_control_i(C_MENU_CHIPSET) = "001" else  -- OCS
+                  "01000" when main_osm_control_i(C_MENU_CHIPSET) = "010" else  -- ECS
+                  "10000" when main_osm_control_i(C_MENU_CHIPSET) = "100" else  -- AGA                  
+                  "00100"; -- default configuration of OCS
+
+   -- CPU configuration based on the OSM CPU selection
+   cpu_cfg <= "00000000" when main_osm_control_i(C_MENU_CPU) = "01" else  -- 68000
+              "00000011" when main_osm_control_i(C_MENU_CPU) = "10" else  -- 68020              
+              "00000000"; -- default configuration of 68000
+
    -- Master volume: the OSM "Volume" radio (C_MENU_VOLUME) is a 21-way one-hot
    -- selection in 5% steps; its lowest bit (line 94) is 100% and its highest bit
    -- (line 114) is 0%. Translate it into a 0..20 step index (0 = mute, 20 = 100%),
@@ -878,6 +931,8 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
          end if;
       end loop;
    end process stereo_decode_proc;
+
+
 
    -- Drive Settings decode. Each Amiga unit gets a two-bit mode; the drive
    -- count comes from the Drives radio and is clamped so that a unit which the
@@ -962,9 +1017,13 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
    -- menu, QNICE and the framework stay alive.
    
    i_amiga_cold_boot : entity work.amiga_cold_boot
+      generic map (G_MACHINE_DEFAULT => C_MACHINE_DEFAULT)
       port map (
          clk_i             => main_clk,
-         slow_ram_i        => main_osm_control_i(C_MENU_SLOWRAM),
+         machine_i         => hyper_ram_cfg & main_osm_control_i(C_MENU_SLOWRAM) &
+                              chip_ram_cfg & slow_ram_supported & chipset_cfg & cpu_cfg,
+         machine_o         => machine_config_applied,
+         ram_backend_ready_i => ram_backend_ready,
          drv_map_i         => main_drv_map,
          amiga_reset_o     => amiga_cold_reset,
          chip_scrub_o      => amiga_chip_scrub,
@@ -984,7 +1043,8 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
          clk_main_i           => main_clk,
          hr_clk_i             => hr_clk_i,
          hr_rst_i             => hr_rst_i,
-         ram_hyperram_i       => ram_hyperram_i,
+         ram_hyperram_i       => machine_config_applied(18),
+         ram_backend_ready_o  => ram_backend_ready,
          sdram_clk_i          => sdram_clk_i,
          sdram_sample_clk_i   => sdram_sample_clk_i,
          sdram_rst_i          => sdram_rst_i,
@@ -1024,6 +1084,7 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
 
          -- Master volume (OSM "Volume" radio): 0..20 step index = mute..100%
          audio_volume_i       => main_volume,
+         audio_mute_i         => main_osm_control_i(C_MENU_MUTE),
 
          -- Paula output filters + stereo crossfeed (OSM "Audio" section):
          -- static bits, applied in main.vhd's audio_filters ahead of the volume         
@@ -1077,11 +1138,21 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
          -- (like video_retro15khz_i above).         
          keyboard_mode_i      => main_osm_control_i(C_MENU_KBD_AMIGA),
          
-         -- Slow RAM (A501) toggle: '1' = 512 KB Slow RAM at $C00000 present.
-         -- Sampled by amiga_config.vhd during the Amiga-local cold boot above, so the new
-         -- topology is installed before Kickstart rebuilds its memory list.         
-         slow_ram_i           => main_osm_control_i(C_MENU_SLOWRAM),
+         -- A501 remains the master enable for the selected Slow RAM size.
+         slow_ram_i           => machine_config_applied(17),
          
+         -- CHIP RAM configuration based on the OSM RAMCHIP selection.
+         chip_ram_cfg_i       => machine_config_applied(16 downto 15),
+
+         -- SLOW RAM configuration based on the OSM SLOWRAM selection.
+         slow_ram_cfg_i       => machine_config_applied(14 downto 13),
+
+         -- Chipset configuration based on the OSM CHIPSET selection.
+         chipset_cfg_i        => machine_config_applied(12 downto 8),
+
+         -- CPU configuration based on the OSM CPU selection.
+         cpu_cfg_i            => machine_config_applied(7 downto 0),
+
          -- Floppy configuration, plus the Hardware Floppy CIA-B taps,
          -- conditioned real drive status and reconstructed word stream
          -- (front-end below)

@@ -21,7 +21,7 @@ use work.sdram_pkg.all;
 
 entity Amiga_M65 is
     generic (
-        BYPASS_CHIP_RAM_CACHE : boolean := false;
+        BYPASS_CHIP_RAM_CACHE : boolean := false;        
         G_SDRAM : boolean := false
     );
     port (
@@ -33,6 +33,7 @@ entity Amiga_M65 is
         -- dbg_hr_i            : in std_logic_vector(156 downto 0) := (others => '0');
         hr_reset            : in std_logic;
         ram_hyperram_i      : in std_logic := '1';
+        ram_backend_ready_o : out std_logic;
         sdram_clk_i         : in std_logic := '0';
         sdram_sample_clk_i  : in std_logic := '0';
         sdram_rst_i         : in std_logic := '1';
@@ -304,6 +305,7 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
         c3               : std_logic;
         cck              : std_logic;
         eclk             : std_logic_vector(9 downto 0);
+        hold             : std_logic;
     end record;
     attribute description of AMIGA_CLK_TYPE : type is "Output Amiga clock signals";
 
@@ -395,7 +397,7 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
         toccata_aud_left    : std_logic_vector(15 downto 0);
         toccata_aud_right   : std_logic_vector(15 downto 0);
         -- Configuration
-        cpucfg              : std_logic_vector(1 downto 0);
+        cpucfg              : std_logic_vector(4 downto 0);
         cachecfg            : std_logic_vector(2 downto 0);
         memcfg              : std_logic_vector(6 downto 0);
         bootrom             : std_logic;
@@ -665,7 +667,7 @@ amiga_clk_inst : entity work.Amiga_Clk
        ,c3                  => amiga_clk.c3
        ,cck                 => amiga_clk.cck
        ,eclk                => amiga_clk.eclk
-       ,hold_o              => open
+       ,hold_o              => amiga_clk.hold
     );
 
 
@@ -673,7 +675,8 @@ amiga_clk_inst : entity work.Amiga_Clk
 -- HyperRAM is behind Minimig's chip bus, not the wrapper's direct SDRAM port.
 i_cpu_wrapper : entity work.cpu_wrapper
       generic map (
-         A500_ONLY       => 1
+         A500_ONLY       => 1,
+         A500_68020      => 1
       )
       port map (
          reset            => mini.cpu_reset_n      -- active low, from minimig
@@ -682,8 +685,9 @@ i_cpu_wrapper : entity work.cpu_wrapper
         ,clk             => ip.main_clk
         ,ph1             => int.cpu_ph1
         ,ph2             => int.cpu_ph2
+        ,phase_hold      => amiga_clk.hold
 
-        ,cpucfg          => "000" & mini.cpucfg  -- userio exports the two CPU-type bits
+        ,cpucfg          => "000" & mini.cpucfg(1 downto 0)  
         ,ntsc            => mini.ntsc
         ,fastramcfg      => "000"               -- no Zorro fast RAM
         ,cachecfg        => "000"               -- no caches
@@ -984,6 +988,7 @@ minimig : entity work.minimig_m65A
          ,hr_clk_i              => hr_clk
          ,hr_rst_i              => hr_reset
          ,ram_hyperram_i        => ram_hyperram_i
+         ,ram_backend_ready_o   => ram_backend_ready_o
          ,sdram_clk_i           => sdram_clk_i
          ,sdram_sample_clk_i    => sdram_sample_clk_i
          ,sdram_rst_i           => sdram_rst_i

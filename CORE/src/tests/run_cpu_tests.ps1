@@ -30,17 +30,19 @@ try {
         'CORE\src\RTL\verilog\memory_router.v',
         'CORE\src\RTL\verilog\cpu_cycles.v',
         'CORE\src\RTL\verilog\cpu_wrapper.v',
+        'CORE\src\RTL\verilog\minimig_m68k_bridge.v',
         'CORE\src\tests\cpu_wrapper_boot_tb.sv'
     ) | ForEach-Object { Join-Path $repo $_ }
     & (Join-Path $VivadoBin 'xvlog.bat') --sv --relax `
         -i (Join-Path $repo 'CORE\src\RTL\tg68k') @verilog
     if ($LASTEXITCODE -ne 0) { throw 'CPU Verilog analysis failed' }
-    foreach ($top in @('cpu_wrapper_boot_tb', 'cpu_wrapper_stall_boot_tb')) {
+    foreach ($top in @('cpu_wrapper_boot_tb', 'cpu_wrapper_stall_boot_tb', 'cpu_wrapper_68020_boot_tb',
+                       'cpu_wrapper_late_data_boot_tb', 'cpu_wrapper_68020_late_data_boot_tb')) {
         & (Join-Path $VivadoBin 'xelab.bat') -mt 4 --relax $top -s $top
         if ($LASTEXITCODE -ne 0) { throw "CPU elaboration failed ($top)" }
         & (Join-Path $VivadoBin 'xsim.bat') $top -runall -log "$top.log"
         if ($LASTEXITCODE -ne 0) { throw "CPU simulation failed ($top)" }
-        if (-not (Select-String -Path "$top.log" -SimpleMatch 'PASS: real fx68k boots' -Quiet)) {
+        if (-not (Select-String -Path "$top.log" -SimpleMatch 'PASS: selected CPU boots' -Quiet)) {
             throw "CPU simulation did not reach PASS ($top)"
         }
     }

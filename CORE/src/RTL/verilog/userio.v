@@ -52,19 +52,18 @@ module userio
 	input             IO_STROBE,
 	output reg        IO_WAIT,
 	input      [15:0] IO_DIN,
-	// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: memory_config was an
-	// 'output reg' driven by two separate always blocks (bits [5:0],[7] in the
-	// reset-gated config block, bit [6] in the free-running block) - a multi-
-	// driven variable that Vivado rejects. Split into internal registers (see
-	// below); the port is a plain output net. Semantics unchanged.
-	output      [7:0] memory_config,
-	output reg  [4:0] chipset_config,
-	output reg  [3:0] floppy_config,
+	output reg  [7:0] memory_config,
+	output reg  [5:0] chipset_config,
+	output reg  [4:0] floppy_config,
+	output reg  [11:0] floppy_ext_drive,
+	output reg        user_port_mode,			// 1=MiSTer Floppy, 0=MT32Pi
+	output reg  [1:0] snac_port,
+	output reg  [1:0] snac_af,
 	output reg  [2:0] scanline,
 	output reg  [1:0] ar,
 	output reg  [1:0] blver,
 	output reg  [5:0] ide_config,
-	output reg  [1:0] cpu_config,
+	output reg  [4:0] cpu_config,
 	output reg  [2:0] cache_config,
 	output reg        bootrom =0, // do the A1000 bootrom magic in gary.v
 	output reg        usrrst,     // user reset from osd module
@@ -108,19 +107,8 @@ reg   [15:0] _sjoy2;        // synchronized joystick 2 signals
 reg   [15:0] _djoy2;        // synchronized joystick 2 signals
 reg   [15:0] potreg;        // POTGO write
 wire  [15:0] mouse0dat;     // mouse counters
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: dmouse0dat/dmouse1dat were
-// single 16-bit regs each driven by two separate always blocks (X counter in
-// bits [7:0], Y counter in bits [15:8]) - multi-driven variables that Vivado
-// rejects. Split into one register per driving process and recombine with
-// continuous assigns. Semantics unchanged.
-//reg   [15:0] dmouse0dat;    // docking mouse counters (original)
-//reg   [15:0] dmouse1dat;    // docking mouse counters (original)
-reg   [7:0]  dmouse0dat_l;  // docking mouse counters, X (bits 7:0)
-reg   [15:8] dmouse0dat_h;  // docking mouse counters, Y (bits 15:8)
-wire  [15:0] dmouse0dat = {dmouse0dat_h, dmouse0dat_l};
-reg   [7:0]  dmouse1dat_l;  // docking mouse counters, X (bits 7:0)
-reg   [15:8] dmouse1dat_h;  // docking mouse counters, Y (bits 15:8)
-wire  [15:0] dmouse1dat = {dmouse1dat_h, dmouse1dat_l};
+reg   [15:0] dmouse0dat;    // docking mouse counters
+reg   [15:0] dmouse1dat;    // docking mouse counters
 wire         _mleft;        // left mouse button
 wire         _mthird;       // middle mouse button
 wire         _mright;       // right mouse buttons
@@ -248,29 +236,11 @@ wire [15:0] joy1 = joy_ana_en ? {{12{1'b1}}, _joy1[6], 1'b1, _joy1[4], _joy1[5]}
 wire [15:0] joy2 = joy_ana_en ? {{12{1'b1}}, _joy2[6], 1'b1, _joy2[4], _joy2[5]} : _joy2;
 
 // input synchronization of external signals
-// MiSTer2MEGA65 (AExp Amiga 500 port), July 2026: gated with clk7_en. The dmouse
-// quadrature counters below sample _sjoy/_djoy only at clk7_en, but this block
-// shifted them at the full clk (28 MHz): a transition of a real Amiga mouse on
-// the joystick pins was visible in the _sjoy!=_djoy comparison for a single clk
-// cycle, so 3 of 4 transitions were never counted (the else-branch phase resync
-// then turned missed 4-count boundary crossings into -3 jumps: quarter-speed,
-// jittery pointer). Gating restores the original Minimig timing (7.09 MHz clk),
-// where every transition stays visible for a full clk7 period. Harmless for
-// MiSTer, which feeds these inputs from HPS-latched gamepads only.
-// Original code:
-//always @ (posedge clk) begin
-//	_sjoy1 <= joy_swap ? joy1 : joy2;
-//	_djoy1 <= _sjoy1;
-//	_sjoy2 <= joy_swap ? joy2 : joy1;
-//	_djoy2 <= _sjoy2;
-//end
 always @ (posedge clk) begin
-	if (clk7_en) begin
-		_sjoy1 <= joy_swap ? joy1 : joy2;
-		_djoy1 <= _sjoy1;
-		_sjoy2 <= joy_swap ? joy2 : joy1;
-		_djoy2 <= _sjoy2;
-	end
+	_sjoy1 <= joy_swap ? joy1 : joy2;
+	_djoy1 <= _sjoy1;
+	_sjoy2 <= joy_swap ? joy2 : joy1;
+	_djoy2 <= _sjoy2;
 end
 
 // port 1 automatic mouse/joystick switch
@@ -282,31 +252,29 @@ always @ (posedge clk) begin
 end
 
 // Port 1
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: writes go to the split
-// registers dmouse0dat_l/_h and dmouse1dat_l/_h (see declaration above).
 always @ (posedge clk) begin
 	if (clk7_en) begin
 		if (test_load)
-			dmouse0dat_l[7:0] <= 8'h00;
+			dmouse0dat[7:0] <= 8'h00;
 		else if ((!_djoy1[0] && _sjoy1[0] && _sjoy1[2]) || (_djoy1[0] && !_sjoy1[0] && !_sjoy1[2]) || (!_djoy1[2] && _sjoy1[2] && !_sjoy1[0]) || (_djoy1[2] && !_sjoy1[2] && _sjoy1[0]))
-			dmouse0dat_l[7:0] <= dmouse0dat[7:0] + 1'd1;
+			dmouse0dat[7:0] <= dmouse0dat[7:0] + 1'd1;
 		else if ((!_djoy1[0] && _sjoy1[0] && !_sjoy1[2]) || (_djoy1[0] && !_sjoy1[0] && _sjoy1[2]) || (!_djoy1[2] && _sjoy1[2] && _sjoy1[0]) || (_djoy1[2] && !_sjoy1[2] && !_sjoy1[0]))
-			dmouse0dat_l[7:0] <= dmouse0dat[7:0] - 1'd1;
+			dmouse0dat[7:0] <= dmouse0dat[7:0] - 1'd1;
 		else
-			dmouse0dat_l[1:0] <= {!_djoy1[0], _djoy1[0] ^ _djoy1[2]};
+			dmouse0dat[1:0] <= {!_djoy1[0], _djoy1[0] ^ _djoy1[2]};
 	end
 end
 
 always @ (posedge clk) begin
 	if (clk7_en) begin
 		if (test_load)
-			dmouse0dat_h[15:8] <= 8'h00;
+			dmouse0dat[15:8] <= 8'h00;
 		else if ((!_djoy1[1] && _sjoy1[1] && _sjoy1[3]) || (_djoy1[1] && !_sjoy1[1] && !_sjoy1[3]) || (!_djoy1[3] && _sjoy1[3] && !_sjoy1[1]) || (_djoy1[3] && !_sjoy1[3] && _sjoy1[1]))
-			dmouse0dat_h[15:8] <= dmouse0dat[15:8] + 1'd1;
+			dmouse0dat[15:8] <= dmouse0dat[15:8] + 1'd1;
 		else if ((!_djoy1[1] && _sjoy1[1] && !_sjoy1[3]) || (_djoy1[1] && !_sjoy1[1] && _sjoy1[3]) || (!_djoy1[3] && _sjoy1[3] && _sjoy1[1]) || (_djoy1[3] && !_sjoy1[3] && !_sjoy1[1]))
-			dmouse0dat_h[15:8] <= dmouse0dat[15:8] - 1'd1;
+			dmouse0dat[15:8] <= dmouse0dat[15:8] - 1'd1;
 		else
-			dmouse0dat_h[9:8] <= {!_djoy1[1], _djoy1[1] ^ _djoy1[3]};
+			dmouse0dat[9:8] <= {!_djoy1[1], _djoy1[1] ^ _djoy1[3]};
 	end
 end
 
@@ -314,26 +282,26 @@ end
 always @ (posedge clk) begin
 	if (clk7_en) begin
 		if (test_load)
-			dmouse1dat_l[7:2] <= test_data[7:2];
+			dmouse1dat[7:2] <= test_data[7:2];
 		else if ((!_djoy2[0] && _sjoy2[0] && _sjoy2[2]) || (_djoy2[0] && !_sjoy2[0] && !_sjoy2[2]) || (!_djoy2[2] && _sjoy2[2] && !_sjoy2[0]) || (_djoy2[2] && !_sjoy2[2] && _sjoy2[0]))
-			dmouse1dat_l[7:0] <= dmouse1dat[7:0] + 1'd1;
+			dmouse1dat[7:0] <= dmouse1dat[7:0] + 1'd1;
 		else if ((!_djoy2[0] && _sjoy2[0] && !_sjoy2[2]) || (_djoy2[0] && !_sjoy2[0] && _sjoy2[2]) || (!_djoy2[2] && _sjoy2[2] && _sjoy2[0]) || (_djoy2[2] && !_sjoy2[2] && !_sjoy2[0]))
-			dmouse1dat_l[7:0] <= dmouse1dat[7:0] - 1'd1;
+			dmouse1dat[7:0] <= dmouse1dat[7:0] - 1'd1;
 		else
-			dmouse1dat_l[1:0] <= {!_djoy2[0], _djoy2[0] ^ _djoy2[2]};
+			dmouse1dat[1:0] <= {!_djoy2[0], _djoy2[0] ^ _djoy2[2]};
 	end
 end
 
 always @ (posedge clk) begin
 	if (clk7_en) begin
 		if (test_load)
-			dmouse1dat_h[15:10] <= test_data[15:10];
+			dmouse1dat[15:10] <= test_data[15:10];
 		else if ((!_djoy2[1] && _sjoy2[1] && _sjoy2[3]) || (_djoy2[1] && !_sjoy2[1] && !_sjoy2[3]) || (!_djoy2[3] && _sjoy2[3] && !_sjoy2[1]) || (_djoy2[3] && !_sjoy2[3] && _sjoy2[1]))
-			dmouse1dat_h[15:8] <= dmouse1dat[15:8] + 1'd1;
+			dmouse1dat[15:8] <= dmouse1dat[15:8] + 1'd1;
 		else if ((!_djoy2[1] && _sjoy2[1] && !_sjoy2[3]) || (_djoy2[1] && !_sjoy2[1] && _sjoy2[3]) || (!_djoy2[3] && _sjoy2[3] && _sjoy2[1]) || (_djoy2[3] && !_sjoy2[3] && !_sjoy2[1]))
-			dmouse1dat_h[15:8] <= dmouse1dat[15:8] - 1'd1;
+			dmouse1dat[15:8] <= dmouse1dat[15:8] - 1'd1;
 		else
-			dmouse1dat_h[9:8] <= {!_djoy2[1], _djoy2[1] ^ _djoy2[3]};
+			dmouse1dat[9:8] <= {!_djoy2[1], _djoy2[1] ^ _djoy2[3]};
 	end
 end
 
@@ -382,32 +350,68 @@ reg  [ 7:0] xcount;
 reg  [ 7:0] ycount;
 reg  [ 7:0] mouse0scr;
 
-// mouse counters
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: Vivado requires a named block
-// when local variables are declared inside an always block (Synth 8-2576).
-always @(posedge clk) begin : mouse_cnt_blk
-	reg old_level;
-	reg wheel;
-	
-	old_level <= kms_level;
+// Movement can arrive faster than the Amiga polls JOY0DAT. Adding two
+// +/-127 packets directly makes the 8-bit difference appear to reverse.
+// Keep excess movement and release one count every three scanlines: at
+// most 105 counts per PAL frame (88 NTSC)
+reg signed [15:0] mouse_x_pending;
+reg signed [15:0] mouse_y_pending;
+reg        [1:0] mouse_line_div;
+reg              mouse_old_level;
+reg              mouse_wheel;
+
+wire mouse_event = mouse_old_level ^ kms_level;
+wire signed [15:0] mouse_delta = {{8{kbd_mouse_data[7]}}, kbd_mouse_data};
+wire signed [15:0] mouse_x_next = mouse_x_pending +
+                     ((mouse_event && kbd_mouse_type == 0) ? mouse_delta : 16'sd0);
+wire signed [15:0] mouse_y_next = mouse_y_pending +
+                     ((mouse_event && kbd_mouse_type == 1 && !mouse_wheel) ? mouse_delta : 16'sd0);
+wire mouse_step = clk7_en && pot_cnt_en && mouse_line_div == 2;
+
+always @(posedge clk) begin
+	mouse_old_level <= kms_level;
 
 	if(reset) begin
 		xcount <= 0;
 		ycount <= 0;
 		mouse0scr <= 0;
-		wheel <= 0;
-	end else if (test_load && clk7_en) begin
-		ycount[7:2] <= test_data[15:10];
-		xcount[7:2] <= test_data[7:2];
-	end else if (old_level ^ kms_level) begin
-		if(kbd_mouse_type == 0) begin
-			wheel <= 0;
-			xcount[7:0] <= xcount[7:0] + kbd_mouse_data;
+		mouse_wheel <= 0;
+		mouse_x_pending <= 0;
+		mouse_y_pending <= 0;
+		mouse_line_div <= 0;
+	end else begin
+		mouse_x_pending <= mouse_x_next;
+		mouse_y_pending <= mouse_y_next;
+
+		if (clk7_en && pot_cnt_en)
+			mouse_line_div <= mouse_line_div == 2 ? 2'd0 : mouse_line_div + 2'd1;
+
+		if (mouse_event) begin
+			if (kbd_mouse_type == 0) mouse_wheel <= 0;
+			if (kbd_mouse_type == 1) begin
+				mouse_wheel <= 1;
+				if (mouse_wheel) mouse0scr <= mouse0scr + kbd_mouse_data;
+			end
 		end
-		if(kbd_mouse_type == 1) begin
-			wheel <= 1;
-			if(wheel) mouse0scr <= mouse0scr + kbd_mouse_data;
-			else ycount[7:0] <= ycount[7:0] + kbd_mouse_data;
+
+		if (test_load && clk7_en) begin
+			ycount[7:2] <= test_data[15:10];
+			xcount[7:2] <= test_data[7:2];
+		end else if (mouse_step) begin
+			if (mouse_x_next > 0) begin
+				xcount <= xcount + 8'd1;
+				mouse_x_pending <= mouse_x_next - 16'sd1;
+			end else if (mouse_x_next < 0) begin
+				xcount <= xcount - 8'd1;
+				mouse_x_pending <= mouse_x_next + 16'sd1;
+			end
+			if (mouse_y_next > 0) begin
+				ycount <= ycount + 8'd1;
+				mouse_y_pending <= mouse_y_next - 16'sd1;
+			end else if (mouse_y_next < 0) begin
+				ycount <= ycount - 8'd1;
+				mouse_y_pending <= mouse_y_next + 16'sd1;
+			end
 		end
 	end
 end
@@ -428,40 +432,29 @@ assign host_bs = 2'b11;
 
 reg [7:0] t_memory_config = 8'b0_0_00_01_01;
 reg [5:0] t_ide_config = 0;
-reg [4:0] t_cpu_config = 0;
-reg [4:0] t_chipset_config = 0;
-
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: split registers for the
-// multi-driven memory_config output (see port comment above).
-reg [5:0] memory_config_50;   // bits 5:0, latched while reset is active
-reg       memory_config_6;    // bit 6 (HRTmon), follows t_memory_config freely
-reg       memory_config_7;    // bit 7, latched while reset is active
-assign memory_config = {memory_config_7, memory_config_6, memory_config_50};
+reg [7:0] t_cpu_config = 0;
+reg [5:0] t_chipset_config = 0;
 
 // configuration changes only while reset is active
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: named block (local variable
-// declarations, Synth 8-2576) and writes to the split memory_config registers.
-// ide_cfg/cpu_cfg moved to module scope: declaration initializers on
-// block-local variables are not legal Verilog-2001/2005 (module scope only).
-reg [5:0] ide_cfg = 0;
-reg [1:0] cpu_cfg = 0;
+always @(posedge clk) begin : cfg_block
+	reg [5:0] ide_cfg = 0;
+	reg [4:0] cpu_cfg = 0;
 
-always @(posedge clk) begin : config_blk
 	if (reset) begin
 		chipset_config <= t_chipset_config;
 		ide_cfg <= t_ide_config;
-		cpu_cfg <= t_cpu_config[1:0];
-		memory_config_50[5:0] <= t_memory_config[5:0];
-		memory_config_7 <= t_memory_config[7];
+		cpu_cfg <= {t_cpu_config[7:6], t_cpu_config[5], t_cpu_config[1:0]};
+		memory_config[5:0] <= t_memory_config[5:0];
+		memory_config[7] <= t_memory_config[7];
 	end
-
+	
 	ide_config <= ide_cfg;
 	cpu_config <= cpu_cfg;
 end
 
 always @(posedge clk) begin
-	cache_config[2:0] <= t_cpu_config[4:2];
-	memory_config_6 <= t_memory_config[6];
+	cache_config <= t_cpu_config[4:2];
+	memory_config[6] <= t_memory_config[6];
 end
 
 reg [7:0] cmd;
@@ -471,16 +464,17 @@ wire mem_write_sel    = (cmd[3:0] == 0); // A_A_A_A B,B,... || write system memo
 wire reset_ctrl_sel   = (cmd[3:0] == 1); // XXXXHRBC || reset control   | H - CPU halt, R - reset, B - reset to bootloader, C - reset control block
 wire aud_sel          = (cmd[3:0] == 2);
 wire chip_cfg_sel     = (cmd[3:0] == 3); // XXXGEANT || chipset config  | G - AGA, E - ECS, A - OCS A1000, N - NTSC, T - turbo
-// wire cpu_cfg_sel      = (cmd[3:0] == 4); // XXXXKCTT || cpu config      | K - fast kickstart enable, C - CPU cache enable, TT - CPU type (00=68k, 01=68k10, 10=68k20)
 wire cpu_cfg_sel      = (cmd[3:0] == 4); // SSPCCCTT || cpu config      | SS - 01: 68030 at 40MHz, 10: 68030 at 50MHz, P - stock speed throttle (68020), CCC - cache config, TT - CPU type (00=68000, 01=68010, 10=68030, 11=68020)
 wire memory_cfg_sel   = (cmd[3:0] == 5); // XHFFSSCC || memory config   | H - HRTmon, FF - fast, SS - slow, CC - chip
 wire video_cfg_sel    = (cmd[3:0] == 6); // DDHHLLSS || video config    | DD - dither, HH - hires interp. filter, LL - lowres interp. filter, SS - scanline mode
 wire floppy_cfg_sel   = (cmd[3:0] == 7); // XXXXXFFS || floppy config   | FF - drive number, S - floppy speed
 wire harddisk_cfg_sel = (cmd[3:0] == 8); // XXXXXSMC || harddisk config | S - enable slave HDD, M - enable master HDD, C - enable HDD controler
 wire joystick_cfg_sel = (cmd[3:0] == 9); // XXXXSMMX || joystick config | S - swap joysticks, MM - dig/analog/cd32
-// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: Vivado requires a named block
-// when local variables are declared inside an always block (Synth 8-2576).
-always @(posedge clk) begin : host_cmd_blk
+wire floppyex01_cfg_sel = (cmd[3:0] == 10);// XXAAABBB || External floppy config, AAA/BBB is drive number (1-4) or 0 for disabled
+wire floppyex23_cfg_sel = (cmd[3:0] == 11);// XXCCCDDD || External floppy config, CCC/DDD is drive number (1-4) or 0 for disabled
+wire userport_cfg_sel   = (cmd[3:0] == 12);// xxxxxxxm || User port mode - 0: MT32pi, 1: MiSTer Floppy
+
+always @(posedge clk) begin : io_block
 	reg       has_cmd;
 	reg       mrx;
 	reg       btoggle;
@@ -509,14 +503,14 @@ always @(posedge clk) begin : host_cmd_blk
 
 			if(!bcnt) begin
 				if (reset_ctrl_sel)   {cpuhlt, cpurst, usrrst} <= IO_DIN[2:0];
-				// if (chip_cfg_sel)     t_chipset_config <= IO_DIN[4:0];
 				if (chip_cfg_sel)     t_chipset_config <= IO_DIN[5:0];
-				// if (cpu_cfg_sel)      t_cpu_config <= IO_DIN[4:0];
 				if (cpu_cfg_sel)      t_cpu_config <= IO_DIN[7:0];
 				if (memory_cfg_sel)   t_memory_config <= IO_DIN[7:0];
 				if (video_cfg_sel)    {blver, ar, scanline} <= {IO_DIN[11:8],IO_DIN[2:0]};
-				// if (floppy_cfg_sel)   floppy_config <= IO_DIN[3:0];
 				if (floppy_cfg_sel)   floppy_config <= IO_DIN[4:0];
+				if (floppyex01_cfg_sel) { floppy_ext_drive[5:3], floppy_ext_drive[2:0]}  = IO_DIN[5:0];
+				if (floppyex23_cfg_sel) { floppy_ext_drive[11:9], floppy_ext_drive[8:6]}  = IO_DIN[5:0];
+				if (userport_cfg_sel) {snac_af, snac_port, user_port_mode} = IO_DIN[4:0];
 				if (harddisk_cfg_sel) t_ide_config <= IO_DIN[5:0];
 				if (joystick_cfg_sel) {joy_swap, cd32pad, joy_ana_en} <= {IO_DIN[3], ~IO_DIN[1] & IO_DIN[2], IO_DIN[1]};
 				if (aud_sel)          aud_mix <= IO_DIN[1:0];
@@ -542,9 +536,7 @@ always @(posedge clk) begin : host_cmd_blk
 					end
 					else host_wdat[15:8] <= IO_DIN[7:0];
 				end
-			// MiSTer2MEGA65 (AExp Amiga 500 port), June 2026: removed stray ';'
-			// after 'end' (null statement, not legal Verilog-2001).
-			end
+			end;
 		end
 	end
 	else if(clk7_en) begin

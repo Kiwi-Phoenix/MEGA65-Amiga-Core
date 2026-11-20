@@ -906,7 +906,7 @@ begin
          sdram_rst_i             => sdram_rst,
          sdram_dq_i              => sdram_dq_io,
          sdram_o                 => sdram_out,
-         ram_hyperram_i          => '1',                 -- Not really sure if this go here!!!
+         -- ram_hyperram_i          => '1',                 -- Not really sure if this go here!!!
          hr_core_write_o         => hr_core_write,
          hr_core_read_o          => hr_core_read,
          hr_core_address_o       => hr_core_address,

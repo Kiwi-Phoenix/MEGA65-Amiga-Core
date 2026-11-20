@@ -1,5 +1,8 @@
 `timescale 1ns/1ps
-module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0);
+// LATE_DATA models the real Minimig path: DTACK is prompt, Amiga_Clk holds the
+// C3 data phase until RAM data is valid, and the CPU only sees data through the
+// m68k bridge latch (!c1 && c3), which holds garbage until the hold releases.
+module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0, parameter USE_68020 = 0, parameter LATE_DATA = 0);
     reg clk = 0;
     always #17.621 clk = ~clk;
     reg reset_n = 0;
@@ -22,15 +25,42 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0);
     integer reset_edges = 0;
     integer held_cycles = 0;
     reg previous_reset_out = 1;
-    wire memory_wait = STALL_CLOCK && !as_n && dtack_n &&
+    integer late_count = 0;
+    wire br_dtack, br_rd, br_hwr, br_lwr;
+    wire [15:0] br_data;
+    wire ram_req = br_rd | br_hwr | br_lwr;
+    wire late_wait = LATE_DATA && ram_req && late_count < 6 + completed % 13;
+    wire memory_wait = LATE_DATA ? late_wait :
+                       STALL_CLOCK && !as_n && dtack_n &&
                        (addr[23:16] == 8'h00 || addr[23:16] == 8'hC0);
+    wire clock_hold;
+    wire [15:0] cpu_data  = LATE_DATA ? br_data : din;
+    wire        cpu_dtack = LATE_DATA ? br_dtack : dtack_n;
 
     Amiga_Clk timing (
         .clk_28(clk), .reset_n(reset_clock_n),
         .ram_waitrequest_i(memory_wait), .ram_valid_i(~memory_wait), .ram_dma_i(1'b0),
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .c1(c1), .c3(c3),
-        .cck(cck), .eclk(eclk)
+        .cck(cck), .eclk(eclk), .hold_o(clock_hold)
     );
+    // The real CPU-side Minimig bridge; RAM data is garbage until the wait ends.
+    minimig_m68k_bridge bridge (
+        .clk(clk), .clk7_en(clk7_en), .clk7n_en(clk7n_en), .c1(c1), .c3(c3), .eclk(eclk),
+        .vpa(1'b0), .dbr(1'b0), .dbs(1'b0), .xbs(1'b0), .nrdy(1'b0), .bls(), .cck(cck),
+        .memory_config(4'd0), ._as(as_n), ._lds(lds_n), ._uds(uds_n), .r_w(rw),
+        ._dtack(br_dtack), .rd(br_rd), .hwr(br_hwr), .lwr(br_lwr),
+        .address(addr), .address_out(), .data(br_data), .cpudatain(dout), .data_out(),
+        .data_in(late_wait ? 16'hDEAD : din), .rd_cyc(),
+        ._cpu_reset(1'b1), .cpu_halt(1'b0), .host_cs(1'b0), .host_adr(23'd0), .host_we(1'b0),
+        .host_bs(2'b00), .host_wdat(16'h0000), .host_rdat(), .host_ack()
+    );
+    reg late_write = 0;
+    always @(posedge clk) begin
+        late_count <= ram_req ? late_count + 1 : 0;
+        late_write <= late_wait & (br_hwr | br_lwr);
+        if (LATE_DATA && late_write && !(br_hwr | br_lwr))
+            $fatal(1, "CPU dropped a write strobe while RAM was still busy");
+    end
     always @(posedge clk) begin
         if (!reset_n) begin
             ph1 <= 0; ph2 <= 0;
@@ -39,14 +69,15 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0);
             ph2 <= ~c1 & ~c3;
         end
     end
-    cpu_wrapper #(.A500_ONLY(1)) dut (
-        .reset(reset_n), .reset_out(reset_out), .clk(clk), .ph1(ph1), .ph2(ph2),
-        .cpucfg(5'b00000), .ntsc(1'b0), .fastramcfg(3'b000), .cachecfg(3'b000),
+    wire fastchip_sel;
+    cpu_wrapper #(.A500_ONLY(1), .A500_68020(1)) dut (
+        .reset(reset_n), .reset_out(reset_out), .clk(clk), .ph1(ph1), .ph2(ph2), .phase_hold(clock_hold),
+        .cpucfg(USE_68020 ? 5'b00011 : 5'b00000), .ntsc(1'b0), .fastramcfg(3'b000), .cachecfg(3'b000),
         .bootrom(1'b0),
-        .chip_addr(addr), .chip_dout(din), .chip_din(dout),
+        .chip_addr(addr), .chip_dout(cpu_data), .chip_din(dout),
         .chip_as(as_n), .chip_uds(uds_n), .chip_lds(lds_n), .chip_rw(rw),
-        .chip_dtack(dtack_n), .chip_ipl(3'b111), .chip32_en(1'b0), .chip_dout2(16'h0000),
-        .fastchip_dout(16'h0000), .fastchip_selack(1'b0), .fastchip_ready(1'b0),
+        .chip_dtack(cpu_dtack), .chip_ipl(3'b111), .chip32_en(1'b0), .chip_dout2(16'h0000),
+        .fastchip_dout(16'h0000), .fastchip_sel(fastchip_sel), .fastchip_selack(1'b0), .fastchip_ready(1'b0),
         .ramsel(ramsel), .ramdout(16'h0000), .ramdout2(16'h0000), .ramready(1'b0),
         .toccata_ena(toccata_ena), .a2065_ena(a2065_ena),
         .cdtv_mode(1'b0), .ar_on(1'b0), .cdtv_din(16'h0000), .cdtv_selack(1'b0),
@@ -110,7 +141,7 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0);
         end else begin
             delay_count = delay_count + 1;
             // Deliberately use variable memory latency; the CPU must wait for DTACK.
-            if (delay_count >= 5 + completed % 37) begin
+            if (delay_count >= (LATE_DATA ? 2 : 5 + completed % 37)) begin
                 case ({addr,1'b0})
                     24'h000100: din = chip_ram;
                     24'hC00100: din = slow_ram;
@@ -158,7 +189,7 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0);
                                     !saw_autoconfig_data || reset_edges == 0 ||
                                     (STALL_CLOCK && held_cycles == 0))
                                     $fatal(1,"Program did not complete required bus/reset checks");
-                                $display("PASS: real fx68k boots, accesses Chip/Slow/custom mirrors, sees no phantom cards and executes RESET");
+                                $display("PASS: selected CPU boots, accesses Chip/Slow/custom mirrors, sees no phantom cards and executes RESET");
                                 $finish;
                             end
                         endcase
@@ -169,8 +200,10 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0);
     end
     always @(posedge clk) begin
         if (memory_wait) held_cycles <= held_cycles + 1;
-        if (reset_n && ramsel !== 1'b0)
-            $fatal(1,"A500 access selected disconnected direct CPU memory port");
+        if (reset_n && (ramsel !== 1'b0 || fastchip_sel !== 1'b0))
+            $fatal(1,"A500 access selected an alternate CPU memory port");
+        if (reset_n && dut.use_tg68 !== (USE_68020 != 0))
+            $fatal(1,"Wrong CPU selected");
         if (previous_reset_out && !reset_out) reset_edges <= reset_edges + 1;
         previous_reset_out <= reset_out;
     end
@@ -187,4 +220,16 @@ endmodule
 
 module cpu_wrapper_stall_boot_tb;
     cpu_wrapper_boot_tb #(.STALL_CLOCK(1)) test();
+endmodule
+
+module cpu_wrapper_68020_boot_tb;
+    cpu_wrapper_boot_tb #(.STALL_CLOCK(1), .USE_68020(1)) test();
+endmodule
+
+module cpu_wrapper_late_data_boot_tb;
+    cpu_wrapper_boot_tb #(.STALL_CLOCK(1), .LATE_DATA(1)) test();
+endmodule
+
+module cpu_wrapper_68020_late_data_boot_tb;
+    cpu_wrapper_boot_tb #(.STALL_CLOCK(1), .USE_68020(1), .LATE_DATA(1)) test();
 endmodule

@@ -5,7 +5,7 @@
 -- Chip RAM $000004 and therefore keeps the old Exec memory list. That is wrong after the
 -- OSM changes the physical memory topology (the Slow RAM / A501 toggle).
 --
--- This controller turns such a topology change into a cold boot of the simulated Amiga only.
+-- Changes to CPU, chipset, RAM size/backend or drive topology cold-boot only the Amiga.
 -- It holds Minimig in reset and asks the Chip RAM wrapper to clear the two 16-bit words at
 -- $000004-$000007. Kickstart then rejects the warm-boot state, probes the new memory map and
 -- rebuilds Exec. QNICE, the framework, HyperRAM and mounted media remain untouched.
@@ -25,9 +25,14 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity amiga_cold_boot is
+   generic (
+      G_MACHINE_DEFAULT : std_logic_vector
+   );
    port (
       clk_i             : in  std_logic;
-      slow_ram_i        : in  std_logic;
+      machine_i         : in  std_logic_vector(G_MACHINE_DEFAULT'range);
+      machine_o         : out std_logic_vector(G_MACHINE_DEFAULT'range);
+      ram_backend_ready_i : in std_logic;
       drv_map_i         : in  std_logic_vector(7 downto 0);  -- Drive Settings: {count, mode per unit}
 
       amiga_reset_o     : out std_logic;
@@ -46,7 +51,7 @@ architecture synthesis of amiga_cold_boot is
    constant C_RESET_HOLD_CYCLES : natural := 64;
 
    signal state            : t_state := IDLE;
-   signal slow_ram_applied : std_logic := '1'; -- OSM default is A501 enabled
+   signal machine_applied  : std_logic_vector(G_MACHINE_DEFAULT'range) := G_MACHINE_DEFAULT;
    signal drv_map_applied  : std_logic_vector(7 downto 0) := "00" & "10" & "10" & "00";
                                        -- OSM default: one drive, df0 Disk Image,
                                        -- df1 and df2 Off (see mega65.vhd C_DRV_*)
@@ -57,6 +62,7 @@ begin
    -- ASSERT_RESET gives main.vhd a complete clock before the first BRAM write. HOLD_RESET
    -- similarly keeps the Amiga stopped for a complete clock after the second write.
    amiga_reset_o <= '0' when state = IDLE else '1';
+   machine_o <= machine_applied;
 
    chip_scrub_o <= '1' when state = SCRUB_SYSBASE_HI or state = SCRUB_SYSBASE_LO else '0';
 
@@ -70,16 +76,18 @@ begin
       if rising_edge(clk_i) then
          case state is
             when IDLE =>
-               if slow_ram_i /= slow_ram_applied or drv_map_i /= drv_map_applied then
+               if machine_i /= machine_applied or drv_map_i /= drv_map_applied then
+                  -- Apply a single snapshot for backend switching and config replay.
+                  machine_applied  <= machine_i;
                   reset_hold_count <= C_RESET_HOLD_CYCLES - 1;
                   state            <= ASSERT_RESET;
                end if;
 
             when ASSERT_RESET =>
-               if reset_hold_count = 0 then
-                  state <= SCRUB_SYSBASE_HI;
-               else
+               if reset_hold_count /= 0 then
                   reset_hold_count <= reset_hold_count - 1;
+               elsif ram_backend_ready_i = '1' then
+                  state <= SCRUB_SYSBASE_HI;
                end if;
 
             when SCRUB_SYSBASE_HI =>
@@ -89,10 +97,7 @@ begin
                state <= HOLD_RESET;
 
             when HOLD_RESET =>
-               -- Capture the latest requested values, not the values that originally triggered
-               -- the reset. If one changes again after this edge, IDLE detects the mismatch and
-               -- immediately performs another complete cold boot; no request can be lost.
-               slow_ram_applied <= slow_ram_i;
+               -- IDLE detects any machine setting that changed during this boot.
                drv_map_applied  <= drv_map_i;
                state            <= IDLE;
          end case;

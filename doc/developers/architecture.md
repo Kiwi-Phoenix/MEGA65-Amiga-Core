@@ -59,26 +59,25 @@ machine-RAM implementation has been removed from the active RAM wrapper.
 | Slow RAM | 1 MB HyperRAM / 1.5 MB SDRAM | `$C00000-$CFFFFF` / `$C00000-$D7FFFF` | Same backend as Chip RAM, separate address range |
 | Kickstart ROM | 512 KB store | `$F80000-$FFFFFF` | FPGA XPM memory with built-in splash; SD images override it, and 256 KB images mirror |
 
-These are backing limits, not the current boot configuration. `amiga_config`
-still selects 512 KB Chip + 512 KB Slow (or no Slow RAM via the existing A501
-toggle). Wiring the new OSM size selections through configuration/cold reset
-is a separate step. A fully usable 2 MB Chip configuration also needs the
-appropriate ECS Agnus configuration; expanding the backing does not enable ECS.
-Slow RAM encoding `SS=11` (1.5 MB) is supported only with SDRAM; HyperRAM
-remains limited to `SS=00/01/10` (0/512 KB/1 MB). The OSM must not offer the
-1.5 MB setting when using HyperRAM.
+These are backing limits; `amiga_config` replays the OSM Chip and Slow RAM
+sizes. A501 must be enabled for any nonzero Slow RAM size. The 1.5 MB option
+requires SDRAM; the HDL caps a stale 1.5 MB request to 1 MB on HyperRAM.
+A fully usable 2 MB Chip configuration also needs the appropriate Agnus
+configuration; expanding the backing does not enable ECS.
 
-R4/R5/R6 can use their 64 MiB SDRAM for machine RAM instead. R3 remains
-HyperRAM-only. The `ram_hyperram_i` input on `amiga_ram_xpm` defaults to `'1'`
-(HyperRAM); `'0'` selects SDRAM. It is threaded through `Amiga_M65`, `main`
-and `MEGA65_Core`, but deliberately not wired to an OSM bit yet. Drive it
-synchronously to `main_clk`, set it before asserting Amiga reset, and hold
-reset until outstanding accesses have drained. A live change is ignored until
-reset. Switching invalidates the cache and does not migrate memory contents;
-use a cold boot with the existing SysBase scrub when changing backend.
+On R4/R5/R6, OSM lines 161 and 162 select HyperRAM and SDRAM respectively.
+R3 remains HyperRAM-only. Changes to the CPU, chipset, RAM sizes, or backend
+automatically cold-boot the Amiga without resetting QNICE or unmounting media.
+The controller latches the new settings together, waits for the selected RAM
+backend, and queues the SysBase scrub so Kickstart probes the new memory map.
+Switching invalidates the cache and does not migrate memory contents.
 Chip and Slow always switch together. Kickstart stays in BRAM, and both the
 framebuffer and ADF images (including Kickstart staging) stay on HyperRAM.
 Fast RAM is not connected to SDRAM in this build.
+
+The 68000 (fx68k) and 68020 (TG68K) selections both use the normal Minimig
+bus. Selecting the 68020 does not enable direct CPU RAM, FastChip, or
+expansion autoconfiguration.
 
 The controller and small FIFO in `CORE/src/RTL/sdram` are MIT-licensed
 sources from [MJoergen/SDRAM](https://github.com/MJoergen/SDRAM), pinned at

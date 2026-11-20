@@ -19,6 +19,8 @@ try {
         'CORE\src\RTL\vhdl\Amiga_ROM.vhd',
         'CORE\src\RTL\vhdl\chip_ram_cache3.vhd',
         'CORE\src\RTL\vhdl\Amiga_Clk.vhd',
+        'CORE\src\vhdl\amiga_cold_boot.vhd',
+        'CORE\src\tests\amiga_cold_boot_tb.vhd',
         'CORE\src\tests\cache_fill_tb.vhd',
         'CORE\src\RTL\vhdl\ramctrl_hyperram.vhd',
         'CORE\src\RTL\vhdl\sdram_pkg.vhd',
@@ -36,6 +38,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'VHDL analysis failed' }
     & (Join-Path $VivadoBin 'xvlog.bat') (Join-Path $VivadoBin '..\data\verilog\src\glbl.v')
     if ($LASTEXITCODE -ne 0) { throw 'Xilinx global simulation model analysis failed' }
+    & (Join-Path $VivadoBin 'xelab.bat') -mt 4 amiga_cold_boot_tb -s amiga_cold_boot
+    if ($LASTEXITCODE -ne 0) { throw 'Amiga cold-boot elaboration failed' }
+    & (Join-Path $VivadoBin 'xsim.bat') amiga_cold_boot -runall -log amiga_cold_boot.log
+    if ($LASTEXITCODE -ne 0 -or
+        -not (Select-String -Path amiga_cold_boot.log -SimpleMatch 'PASS: cold boot' -Quiet)) {
+        throw 'Amiga cold-boot simulation did not reach PASS'
+    }
     & (Join-Path $VivadoBin 'xelab.bat') -mt 4 cache_fill_tb -s cache_fill
     if ($LASTEXITCODE -ne 0) { throw 'Cache fill test elaboration failed' }
     & (Join-Path $VivadoBin 'xsim.bat') cache_fill -runall -log cache_fill.log

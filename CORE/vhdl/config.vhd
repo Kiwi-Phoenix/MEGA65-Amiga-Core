@@ -14,6 +14,8 @@ use ieee.numeric_std.all;
 
 library work;
 use work.version_pkg.all;
+use work.Mega_Board_pkg.all; -- What board configuration is being targeted
+use work.build_info_pkg.all;
 
 
 
@@ -31,6 +33,16 @@ port (
 end entity config;
 
 architecture beh of config is
+
+function dirty_string(dirty : boolean) return string is
+begin
+   if dirty then
+      return "[modified]";
+   else
+      return "";
+   end if;
+end function;
+
 
 --------------------------------------------------------------------------------------------------------------------
 -- String and character constants (specific for the Anikki-16x16 font)
@@ -79,12 +91,15 @@ constant CORE_VERSION : string := VERSION;
 -- Never shown (WELCOME_ACTIVE is false), but WHS array position 0 must exist,
 -- so the welcome screen is a single line to keep the string ROM small.
 -- constant SCR_WELCOME : string := "Amiga Core for MEGA65 " & CORE_VERSION;
-constant SCR_WELCOME : string := "Amiga Core for MEGA65 " & VERSION;
+constant SCR_WELCOME : string := "Amiga Core for MEGA65 " & CORE_VERSION;
 
 -- Every help page has exactly 33 rows of at most 42 characters: the framed
 -- screen holds 34 x 43, and the free last row and column mirror the leading
 -- "\n" and the leading space. The footer therefore always sits on rows 32 and
 -- 33. tools/check_osm_menu.py enforces this and the "(n/N)" page counter.
+
+constant HASH : string := GIT_HASH & " " & dirty_string(GIT_DIRTY);
+
 
 constant ABOUT_1 : string :=
    "\n" &
@@ -103,11 +118,14 @@ constant ABOUT_1 : string :=
    " M2M Framework by sy2002 and MJoergen\n" &
    "\n" &
    " -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-\n" &
-   " Version      : " & VERSION & "\n" &   
+   " Version      : " & CORE_VERSION & "\n" &   
    " Build Status : " & BUILD_STATUS & "\n" &
-   " Build Date   : <date / time stamp>\n" &
-   " GiT          : <commit hash>\n" &
-   " GiT Repo     : <git repository URL>\n" &   
+   " Board        : " & BOARD_REVISION & "\n" &
+   " Build Date   : " & BUILD_DATE & " " & BUILD_TIME & "\n" &
+   " GiT          : " & HASH & "\n" &
+   " GiT Version  : " & GIT_VERSION & "\n" &
+   " GiT Branch   : " & GIT_BRANCH & "\n" &
+   " GiT Repo     : " & GIT_URL & "\n" &   
    " -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-\n" &
    "\n" &
    " Released under GPL3 License.\n" &
@@ -115,10 +133,7 @@ constant ABOUT_1 : string :=
    "\n" &
    "\n" &
    "\n" &
-   "\n" &
-   "\n" &
-   "\n" &
-   "\n" &
+   "\n" &   
    " Space or Run/Stop: Close"
    ;
 
@@ -269,12 +284,11 @@ constant HELP_2 : string :=
    " slot. All files go into /amiga.\n\n" &
 
    " kick.rom\n" &
-   " Kickstart 1.3 (rev 34.5, A500), raw\n" &
-   " 256 KB dump. Required.\n" &
+   " Kickstart 1.x, raw 256 KB dump.\n" &
    " Kickstart 2.x, raw 512 KB dump.\n" &
    " Kickstart 3.x, raw 512 KB dump.\n" &
    "\n" &
-   " amiga-" & VERSION & ".cfg\n" &
+   " amiga-" & CORE_VERSION & ".cfg\n" &
    " Saves your menu settings. Each core\n" &
    " version needs its own file, which\n" &
    " comes with the release.\n\n" &
@@ -285,7 +299,7 @@ constant HELP_2 : string :=
 
    " ADF disk images\n" &
    " The file browser starts in /amiga.\n" &
-   "\n\n\n\n\n\n\n\n\n" &  -- keep footer at bottom
+   "\n\n\n\n\n\n\n\n" &  -- keep footer at bottom
 
    " Crsr left/right: Prev/Next     (2/11)\n" &
    " Space or Run/Stop: Close";
@@ -299,11 +313,11 @@ constant HELP_3 : string :=
    " MEGA + key types front-face symbols.\n" &
    " Esc, Tab and Caps Lock work normally.\n\n" &
 
-   " MEGA              Left Amiga\n" &
-   " RESTORE           Right Amiga\n" &
-   " Run/Stop (hold)   Right mouse button\n" &
-   " F1,F3,F5,F7,F9    Odd Amiga F-keys\n" &
-   " Shift + F-key     Even Amiga F-keys\n\n" &
+   " MEGA              : Left Amiga\n" &
+   " RESTORE           : Right Amiga\n" &
+   " Run/Stop (hold)   : Right mouse button\n" &
+   " F1,F3,F5,F7,F9    : Odd Amiga F-keys\n" &
+   " Shift + F-key     : Even Amiga F-keys\n\n" &
 
    " Amiga mode:\n\n" &
    " Keys use original Amiga positions.\n" &
@@ -315,10 +329,11 @@ constant HELP_3 : string :=
    " RESTORE for the right mouse button.\n\n" &
 
    " Both modes:\n" &
-   " Ctrl+MEGA+RESTORE = warm reset\n" &
+   " Ctrl+MEGA+RESTORE : warm reset\n" &
+   " Ctrl+MEGA+M       : sound mute on/off\n" &
    " Help opens this menu. To give Help to\n" &
    " the Amiga, choose another menu key at\n" &
-   " OSM: Help in the Keyboard section.\n\n" &
+   " OSM Key: in the Preferences section.\n\n" &
 
    " Crsr left/right: Prev/Next     (3/11)\n" &
    " Space or Run/Stop: Close";
@@ -852,20 +867,21 @@ constant OPTM_G_CPU        : integer := 21;  -- CPU options submenu; read in HDL
 constant OPTM_G_MEMCHIP    : integer := 22;  -- Memory CHIP options submenu; read in HDL (mega65.vhd)
 constant OPTM_G_MEMSLOW    : integer := 23;  -- Memory SLOW options submenu; read in HDL (mega65.vhd)
 constant OPTM_G_MEMFAST    : integer := 24;  -- Memory FAST options submenu; read in HDL (mega65.vhd)
+constant OPTM_G_COLDBOOT   : integer := 25;  -- Cold boot option; read in HDL (mega65.vhd)
 
 -- Floppy drives. Every unit that can ever be a simulated ADF drive needs its OWN
 -- mount group, because a manual CRT/ROM line is bound to its id by its position in
 -- the static array (see the DRIVE LINES comment above).
-constant OPTM_G_ADF1       : integer := 25;  -- mount ADF for df1 (manual CRT/ROM load 1)
-constant OPTM_G_ADF2       : integer := 26;  -- mount ADF for df2 (manual CRT/ROM load 2)
-constant OPTM_G_DRIVES     : integer := 27;  -- how many Amiga units exist (1 / 2 / 3); read in HDL (mega65.vhd)
-constant OPTM_G_DF0MODE    : integer := 28;  -- df0 mode radio: Disk Image / Hardware Floppy
-constant OPTM_G_DF1MODE    : integer := 29;  -- df1 mode radio: Disk Image / Hardware Floppy / Off
-constant OPTM_G_DF2MODE    : integer := 30;  -- df2 mode radio: Disk Image / Hardware Floppy / Off
+constant OPTM_G_ADF1       : integer := 26;  -- mount ADF for df1 (manual CRT/ROM load 1)
+constant OPTM_G_ADF2       : integer := 27;  -- mount ADF for df2 (manual CRT/ROM load 2)
+constant OPTM_G_DRIVES     : integer := 28;  -- how many Amiga units exist (1 / 2 / 3); read in HDL (mega65.vhd)
+constant OPTM_G_DF0MODE    : integer := 29;  -- df0 mode radio: Disk Image / Hardware Floppy
+constant OPTM_G_DF1MODE    : integer := 30;  -- df1 mode radio: Disk Image / Hardware Floppy / Off
+constant OPTM_G_DF2MODE    : integer := 31;  -- df2 mode radio: Disk Image / Hardware Floppy / Off
 
 -- Group numbers must be monotonic increasing, so a later feature lands at the
 -- end of the list even when it belongs to an earlier section of the menu.
-constant OPTM_G_HDMIDVI    : integer := 31;  -- DVI (no sound) toggle; read in HDL (mega65.vhd)
+constant OPTM_G_HDMIDVI    : integer := 32;  -- DVI (no sound) toggle; read in HDL (mega65.vhd)
 
 -- Smart dependencies (M2M-UPSTREAM osm-deps): tag a line so that it is only visible
 -- while one of the items of a "mother" group is selected. This is a pure VISIBILITY
@@ -1021,7 +1037,7 @@ begin
 -- Define menu lines
 -- NOTE: Really import to keep the menu line numbers in sync with the constants defined in mega65.vhd
 if VERSION(1 to 3) /= "PRD" then
-   menuline(  0, " Amiga Core " & VERSION , OPTM_G_HEADLINE);  
+   menuline(  0, " Amiga Core " & CORE_VERSION , OPTM_G_HEADLINE);  
 else
    menuline(  0, " Amiga Core "  , OPTM_G_HEADLINE);  
 end if;
@@ -1186,7 +1202,11 @@ menuline( 65, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submen
       menuline(159, " RAM Pipeline"   , OPTM_G_HEADLINE);
       menuline(160, ""                       , OPTM_G_LINE);
       menuline(161, " HyperRAM"               , OPTM_G_RAMPIPE + OPTM_G_STDSEL);    -- C_MENU_RAMPIPE_HYPERRAM
+      if BOARD_REVISION = "MEGA_R3" then
+         menuline(162, ""                  , OPTM_G_TEXT);   
+      else 
       menuline(162, " SDRAM"                  , OPTM_G_RAMPIPE);
+      end if;
       menuline(163, ""                        , OPTM_G_LINE);
    menuline(164, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- RAM Pipeline Close 12
    menuline(165, " CPU      : %s"       , OPTM_G_SUBMENU); --13
@@ -1216,10 +1236,10 @@ menuline( 65, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submen
    menuline(189, " SLOW RAM : %s"        , OPTM_G_SUBMENU); --16
       menuline(190, " SLOW RAM"             , OPTM_G_HEADLINE);
       menuline(191, ""                      , OPTM_G_LINE);
-      menuline(192, " 0.0 MB"               , OPTM_G_MEMSLOW + OPTM_G_STDSEL);    -- C_MENU_RAMSLOW
-      menuline(193, " 0.5 MB"               , OPTM_G_MEMSLOW );                   -- C_MENU_RAMSLOW
-      menuline(194, " 1.0 MB"               , OPTM_G_MEMSLOW );                   -- C_MENU_RAMSLOW
-      menuline(195, " 1.5 MB"               , OPTM_G_MEMSLOW );                   -- C_MENU_RAMSLOW
+      menuline(192, " 0.0 MB"               , OPTM_G_MEMSLOW + OPTM_G_STDSEL + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));    -- C_MENU_RAMSLOW
+      menuline(193, " 0.5 MB"               , OPTM_G_MEMSLOW + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));                    -- C_MENU_RAMSLOW
+      menuline(194, " 1.0 MB"               , OPTM_G_MEMSLOW + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));                    -- C_MENU_RAMSLOW
+      menuline(195, " 1.5 MB"               , OPTM_G_MEMSLOW + OPTM_DEP(OPTM_G_RAMPIPE, 1)); -- C_MENU_RAMSLOW Only avail for SDRAM
       menuline(196, ""                     , OPTM_G_LINE);
    menuline(197, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- SLOW RAM Close 16 
 menuline(198, ""                    , OPTM_G_LINE);
@@ -1229,6 +1249,9 @@ menuline(201, " Help"               , OPTM_G_HELPME + OPTM_G_HELP);
 menuline(202, " About"              , OPTM_G_ABOUT  + OPTM_G_HELP);
 menuline(203, ""                    , OPTM_G_LINE);
 menuline(204, " Close Menu"         , OPTM_G_CLOSE);
+
+-- menuline(198, " Cold Boot"          , OPTM_G_COLDBOOT + OPTM_G_SINGLESEL );    -- C_MENU_COLDBOOT
+
 
 -- Count the total number of characters used in all menu lines
 -- Used to avoid sending more characters than necessary, i.e. blank trailing spaces in the menu list

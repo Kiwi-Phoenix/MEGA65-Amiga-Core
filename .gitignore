@@ -41,6 +41,7 @@ CORE/Orig_Project/*.hw
 CORE/Orig_Project/*.ip_user_files
 CORE/Orig_Project/*.runs
 CORE/Orig_Project/*.sim
+CORE/src/generated/build_info.vhd
 M2M/rom/*.lis
 M2M/rom/*.out
 M2M/rom/*.rom
@@ -50,3 +51,4 @@ __pycache__
 /site/
 /_site/
 build_*.out
+

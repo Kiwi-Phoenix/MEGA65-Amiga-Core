@@ -13,7 +13,7 @@ use xpm.vcomponents.all;
 
 entity amiga_ram_xpm is
     generic (
-        BYPASS_CHIP_RAM_CACHE : boolean := false;
+        BYPASS_CHIP_RAM_CACHE : boolean := false;        
         G_SDRAM : boolean := false
     );
     port (
@@ -35,6 +35,7 @@ entity amiga_ram_xpm is
         hr_clk_i                : in std_logic;
         hr_rst_i                : in std_logic;
         ram_hyperram_i          : in std_logic := '1';
+        ram_backend_ready_o     : out std_logic;
         sdram_clk_i             : in std_logic := '0';
         sdram_sample_clk_i      : in std_logic := '0';
         sdram_rst_i             : in std_logic := '1';
@@ -99,6 +100,7 @@ begin
     -- The selector is synchronous to main_clk and changes only during Amiga reset.
     -- Both backends retain their own outstanding requests; never redirect a response.
     backend_changing <= '1' when amiga_reset = '1' and ram_hyperram_i /= hyperram_selected else '0';
+    ram_backend_ready_o <= '1' when ram_hyperram_i = hyperram_selected else '0';
     process(main_clk)
     begin
         if rising_edge(main_clk) then

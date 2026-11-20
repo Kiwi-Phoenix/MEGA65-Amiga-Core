@@ -248,6 +248,9 @@ entity keyboard is
       -- CTRL+MEGA+RESTORE = Ctrl+LAmiga+RAmiga warm boot (one-shot pulse, see header)
       core_reset_o         : out std_logic;
 
+      -- CTRL+MEGA+M = audio mute toggle (one-cycle pulse per press, see the make-edge path)
+      mute_toggle_o        : out std_logic;
+
       -- Amiga right mouse button substitute (level, active high): RUN/STOP held in MEGA65 mode,
       -- ARROW-UP held in Amiga mode (see header)
       mouse_rmb_o          : out std_logic
@@ -796,12 +799,15 @@ signal rst_state     : t_rst_state := RST_ARMED;
 signal rst_cnt       : natural range 0 to C_COMBO_REARM := 0;
 signal core_reset    : std_logic := '0';
 
+signal mute_toggle   : std_logic := '0';
+
 begin
 
    kbd_mouse_data_o  <= kbd_data;
    kbd_mouse_type_o  <= "10";       -- constant: 2 = keyboard event (raw Amiga keycode)
    kms_level_o       <= kms_level;
    core_reset_o      <= core_reset;
+   mute_toggle_o     <= mute_toggle;
 
    -- right mouse button substitute: level straight from the key mirror (registered there);
    -- reset_i clears the mirror, so the button reads released during/after reset.
@@ -844,6 +850,7 @@ begin
          v_mega_held  := not key_pressed_n(m65_mega);
          v_r          := resolve(kb_key_num_i, v_shift_phys, v_mega_held, v_amiga_mode);
          v_fifo_free  := (fifo_wr_ptr + 1) /= fifo_rd_ptr;
+         mute_toggle  <= '0';
 
          -- Aggregate the modifier requirements of every currently-held key (the override keys carry
          -- non-zero f1/f0/sla; all others contribute 0). Plus the one make edge still waiting for its
@@ -964,7 +971,22 @@ begin
                   mega_seen_sym <= '1';
                end if;
 
-               if v_r.valid = '0' then
+               if kb_key_num_i = m65_m and key_pressed_n(m65_ctrl) = '0'
+                  and key_pressed_n(m65_mega) = '0' then
+                  -- CTRL+MEGA+M (both layouts) toggles the audio mute. M is mirror-only with
+                  -- key_valid='0', so neither its make nor its break reaches the Amiga (Left-Amiga+M
+                  -- would cycle Intuition screens); an M that was already down keeps its own break.
+                  -- Marking the MEGA hold as used stops a stray Left-Amiga tap on MEGA release.
+                  key_pressed_n(kb_key_num_i) <= '0';
+                  key_valid(kb_key_num_i)     <= '0';
+                  mute_toggle                 <= '1';
+                  if v_amiga_mode = '0' then
+                     mega_seen_sym <= '1';
+                  end if;
+                  if kb_key_num_i = wait_num then
+                     wait_active <= '0';
+                  end if;
+               elsif v_r.valid = '0' then
                   -- key with no Amiga event (unmapped, or a graphic-only shifted cap): mirror only
                   key_pressed_n(kb_key_num_i) <= '0';
                   key_valid(kb_key_num_i)     <= '0';
