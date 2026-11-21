@@ -6,12 +6,12 @@
 package build_info_pkg is
 
     constant BUILD_DATE      : string  := "2026-11-22";
-    constant BUILD_TIME      : string  := "10:20";
-    constant BUILD_TIMESTAMP : string  := "2026-11-22 10:20";
+    constant BUILD_TIME      : string  := "11:58";
+    constant BUILD_TIMESTAMP : string  := "2026-11-22 11:58";
 
-    constant GIT_HASH        : string  := "18017cc";
-    constant GIT_VERSION     : string  := "18017cc-dirty";
-    constant GIT_BRANCH      : string  := "feature/HyperRAM";
+    constant GIT_HASH        : string  := "ebc808c";
+    constant GIT_VERSION     : string  := "ebc808c-dirty";
+    constant GIT_BRANCH      : string  := "develop";
     constant GIT_URL         : string  := "https://github.com/Kiwi-Phoenix/Amiga-Core";
     constant GIT_DIRTY       : boolean := true;
 
