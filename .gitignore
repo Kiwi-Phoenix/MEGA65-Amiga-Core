@@ -51,4 +51,5 @@ __pycache__
 /site/
 /_site/
 build_*.out
+*.code-workspace
 
