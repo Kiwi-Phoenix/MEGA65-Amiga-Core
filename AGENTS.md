@@ -388,6 +388,9 @@ the deep material lives in `doc/` (see "Key documents").
 4. Pending decision: publish to GitHub as sy2002/AExp (plan exists:
    fork Minimig upstream → sy2002/Minimig_MiSTerMEGA65, fix .gitmodules
    URL, add origin, push master+develop).
+5. **Kickstart ROM selection** — let users select and load a ROM from the
+   OSM without requiring `/amiga/kick.rom` on the SD card. Consider this
+   alongside the hard-drive feature or earlier if practical.
 
 ## Key documents (read before working)
 

@@ -317,6 +317,14 @@ is unchanged (256 KB); only its tags and the CDC addresses grow. Avalon addresse
 Even-address bytes use data bits 15..8 and byte enable 1; odd-address bytes
 use bits 7..0 and byte enable 0.
 
+Gary decodes custom registers at `$DF0000-$DFFFFF` and mirrors them in
+unpopulated Slow RAM at `$C00000-$D7FFFF`. The holes at `$D80000-$DEFFFF`
+do not select custom registers; RTC, IDE and Gayle retain their own decodes.
+Both CIAs receive phase 8 of the shared E-clock ring.
+The IDE controller enable is userio command `$F8` bit 0. Because this core's
+CPU wrapper disables the fast-chip path, Gayle uses the legacy chip bus for
+both CPUs. The IDE management interface is not connected to a disk backend.
+
 Read pulses are latched in `ramctrl_hyperram` and held until the CDC command
 FIFO accepts them. A burst is drained completely before another read starts.
 Held SRAM-style writes are deduplicated and wait for FIFO capacity; reads

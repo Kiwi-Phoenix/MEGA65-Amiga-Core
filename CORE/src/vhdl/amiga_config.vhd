@@ -223,7 +223,8 @@ architecture synthesis of amiga_config is
                                                 --   (floppy_config[3:2]) is overridden at
                                                 --   send time by floppy_drives_q, see
                                                 --   C_IDX_FLOPPY below
-      6 => (cmd => x"F8", payload => x"0000"),  -- harddisk: no IDE controller, no master/slave HDD
+      -- 6 => (cmd => x"F8", payload => x"0000"),  -- harddisk: no IDE controller, no master/slave HDD
+      6 => (cmd => x"F8", payload => x"0001"),  -- harddisk: no IDE controller, no master/slave HDD
       7 => (cmd => x"F9", payload => x"0008"),  -- joystick: joy_swap=1 (IO_DIN[3]), no CD32 pads,
                                                 --   no analog. userio.v cross-maps its inputs by
                                                 --   default (_sjoy1 takes joy2 unless joy_swap);

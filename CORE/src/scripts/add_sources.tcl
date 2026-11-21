@@ -280,8 +280,8 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_ram_xpm.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram_clock.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/avm_sdram_bridge.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram/sdram.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram/axi_fifo_small.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/sdram/sdram.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/sdram/axi_fifo_small.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/sdram/sdram.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/sdram/axi_fifo_small.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram_pkg.vhd"] \
@@ -416,7 +416,7 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/pkg/Amiga_Debug_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/version_pkg.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/pkg/Mega_Board_pkg_$BOARD.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/generated/build_info.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/generated/build_info_pkg.vhd"] \
 
 ]
 add_files -norecurse -fileset $obj $files

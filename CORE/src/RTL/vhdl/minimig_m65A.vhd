@@ -1030,16 +1030,16 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
     op.scanline <= userio.scanline;                                          -- Map the internal scanline signal to the output port for external use.
 
     -- IDE Control Signal Mapping
-    op.ide_ena   <= userio.ide_config(5);                                -- IDE enable signal is mapped to userio.ide_config bit 5. Active high means IDE is enabled.
-    int.ide_fast <= (not userio.ide_config(5)) and userio.cpu_config(1);   -- IDE fast mode signal. Active high means IDE is in fast mode.        
+    op.ide_ena   <= userio.ide_config(0);                                -- IDE controller enable.
+    -- cpu_wrapper uses A500_ONLY, so it never selects the fast-chip path.
+    int.ide_fast <= '0';
     op.ide_fast  <= int.ide_fast;                                        -- Map the internal IDE fast mode signal to the output port for external use.
     int.hdc_ena  <= op.ide_ena and (not int.ide_fast);                   -- IDE hard disk controller enable signal. Active high means the IDE controller is enabled and not in fast mode.
 
     -- Paula Control Signal Mapping
     op.io_dout <= paula.io_dout;                    -- Paula IO data output is mapped to the output port for external use.
     op.io_wait <= paula.io_wait or userio.io_wait;  -- Paula IO wait signal is combined with userio IO wait signal for external use.
-    --int.int2   <= ciaa.irq or (int.ide_fast when ip.ide_ext_irq = '1' else gayle.irq);  -- Interrupt signal mapping. If IDE external IRQ is enabled, the interrupt signal is determined by CIA A IRQ or IDE fast mode. Otherwise, it is determined by Gayle IRQ.
-    int.int2_x   <= int.ide_fast when ip.ide_ext_irq = '1' else gayle.irq;   
+    int.int2_x   <= ip.ide_ext_irq when int.ide_fast = '1' else gayle.irq;
     int.int2    <= ciaa.irq or int.int2_x;       
     int.int6   <= ciab.irq or toccata.toc_int;  -- Interrupt signal mapping. If CIA B IRQ is enabled, the interrupt signal is determined by CIA B IRQ or Toccata interrupt.
     int.cpu_ipl <= "000" when cart.int7 = '1' else paula.ipl;  -- CPU interrupt priority level is determined by cart interrupt and Paula interrupt signals.
@@ -1207,7 +1207,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,lwr             => bridge.lwr
             ,data_in         => gary.custom_data_in
             ,data_out        => agnus.data_out
-            ,address_in      => bridge.address_out 
+            ,address_in      => bridge.address_out(8 downto 1)
             ,address_out     => agnus.address_out
             ,reg_address_out => agnus.reg_address_out
             ,cpu_custom      => agnus.cpu_custom
@@ -1433,7 +1433,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,data_in         => bridge.data_out(7 downto 0)         -- Data input (lower byte of CPU data bus)
             ,data_out        => int.cia_data_out(7 downto 0)
             ,tick            => agnus.vsync                         -- Tick signal from Agnus for timing purposes                            
-            ,eclk            => ip.eclk
+            ,eclk            => ip.eclk(8)
             -- MiSTer2MEGA65 (AExp Amiga 500 port), October 2026: backport of upstream
             -- MiSTer commit b013ce3 (PR #230). CNT idles high, as on a real A500.
             ,cnt_in          => '1'

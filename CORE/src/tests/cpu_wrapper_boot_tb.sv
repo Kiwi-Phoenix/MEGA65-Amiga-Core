@@ -108,9 +108,9 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0, parameter USE_68020 = 0,
             24'hF8001C: rom = 16'h3239;
             24'hF8001E: rom = 16'h00C0;
             24'hF80020: rom = 16'h0100;
-            // MOVE.W $DD4000,D2 (custom-register mirror, not a dedicated RAM port)
+            // MOVE.W $DF4000,D2 (custom-register mirror, not a dedicated RAM port)
             24'hF80022: rom = 16'h3439;
-            24'hF80024: rom = 16'h00DD;
+            24'hF80024: rom = 16'h00DF;
             24'hF80026: rom = 16'h4000;
             // MOVE.W $E80000,D3 (no expansion devices)
             24'hF80028: rom = 16'h3639;
@@ -145,7 +145,7 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0, parameter USE_68020 = 0,
                 case ({addr,1'b0})
                     24'h000100: din = chip_ram;
                     24'hC00100: din = slow_ram;
-                    24'hDD4000: din = 16'hA55A;
+                    24'hDF4000: din = 16'hA55A;
                     24'hE80000: din = 16'hFFFF;
                     default: din = rom({addr,1'b0});
                 endcase
@@ -164,7 +164,7 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0, parameter USE_68020 = 0,
                                 if (din !== 16'h1234) $fatal(1,"Slow RAM read failed");
                                 saw_slow = 1;
                             end
-                            24'hDD4000: saw_dd = 1;
+                            24'hDF4000: saw_dd = 1;
                             24'hE80000: begin
                                 if (dut.sel_autoconfig || toccata_ena || a2065_ena)
                                     $fatal(1,"Disconnected expansion card advertised to CPU");

@@ -123,9 +123,8 @@ constant ABOUT_1 : string :=
    " Board        : " & BOARD_REVISION & "\n" &
    " Build Date   : " & BUILD_DATE & " " & BUILD_TIME & "\n" &
    " GiT          : " & HASH & "\n" &
-   " GiT Version  : " & GIT_VERSION & "\n" &
    " GiT Branch   : " & GIT_BRANCH & "\n" &
-   " GiT Repo     : " & GIT_URL & "\n" &   
+   " GiT Repo     : \n" & GIT_URL & "\n" &
    " -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-\n" &
    "\n" &
    " Released under GPL3 License.\n" &
@@ -287,6 +286,7 @@ constant HELP_2 : string :=
    " Kickstart 1.x, raw 256 KB dump.\n" &
    " Kickstart 2.x, raw 512 KB dump.\n" &
    " Kickstart 3.x, raw 512 KB dump.\n" &
+   " A1200 3.1 ROM requires >= 68020 CPU.\n" &
    "\n" &
    " amiga-" & CORE_VERSION & ".cfg\n" &
    " Saves your menu settings. Each core\n" &
@@ -299,7 +299,7 @@ constant HELP_2 : string :=
 
    " ADF disk images\n" &
    " The file browser starts in /amiga.\n" &
-   "\n\n\n\n\n\n\n\n" &  -- keep footer at bottom
+   "\n\n\n\n\n\n\n" &  -- keep footer at bottom
 
    " Crsr left/right: Prev/Next     (2/11)\n" &
    " Space or Run/Stop: Close";
@@ -319,7 +319,7 @@ constant HELP_3 : string :=
    " F1,F3,F5,F7,F9    : Odd Amiga F-keys\n" &
    " Shift + F-key     : Even Amiga F-keys\n\n" &
 
-   " Amiga mode:\n\n" &
+   " Amiga mode:\n" &
    " Keys use original Amiga positions.\n" &
    " Some games need this mode.\n" &
    " The top row from Run/Stop through F11\n" &

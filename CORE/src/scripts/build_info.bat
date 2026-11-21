@@ -1,0 +1,2 @@
+rem run generate_build_into.py
+python generate_build_info.py
