@@ -38,7 +38,7 @@ package version_pkg is
 --  Can use comment in this module to tag the build with a 1-liner description.  
 
 
-    constant VERSION : string := "DEV-V3-A1H";   -- Development build for V3.0
+    constant VERSION : string := "DEV-V3-D1";   -- Development build for V3.0
     constant BUILD_STATUS : string := "DEVELOPMENT";
     
     
