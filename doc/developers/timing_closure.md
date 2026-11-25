@@ -21,6 +21,27 @@ The short version:
   builds of August and September 2026), so `build_all.sh` keeps drawing until
   one does.
 
+## Preserve the CDC timing bounds
+
+`CORE/src/constraints/CORE.xdc` bounds ascal's input LUTRAM crossing
+(`main_clk` to `hr_clk`) to 10 ns and its output LUTRAM crossing (`hr_clk`
+to `hdmi_clk`) to 13.4 ns, using `set_max_delay -datapath_only`.
+The memory and ADF `avm_fifo` instances use XPM asynchronous FIFOs, which
+provide their own object-scoped data-path, Gray-pointer and bus-skew
+constraints. The `cdc_stable` synchronizers have an 8 ns bound.
+
+Do not add clock-pair false paths between `main_clk` and `hr_clk`, or from
+`hr_clk` to `hdmi_clk`: a false path overrides these bounds regardless of
+command order or specificity. A clean timing summary with those exceptions
+does not validate the affected CDC paths.
+
+After changing CDC constraints, use `report_exceptions -ignored` and
+`report_timing` on the synthesized/implemented endpoints to check that the
+bounds actually apply. The two ascal data crossings must report MaxDelay
+requirements of 10 ns and 13.4 ns, not disappear from timing analysis.
+Re-run implementation after a constraint change; re-analyzing an existing
+routed checkpoint checks that placement only, not a newly built bitstream.
+
 ## The path
 
 `M2M/vhdl/controllers/hyperram/hyperram_rx.vhd` samples the eight HyperRAM

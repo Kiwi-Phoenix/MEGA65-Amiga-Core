@@ -1185,7 +1185,7 @@ menuline( 65, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submen
       menuline(142, " Amiga"                 , OPTM_G_KBD);                              -- C_MENU_KBD_AMIGA
       menuline(143, " MEGA65"                , OPTM_G_KBD + OPTM_G_STDSEL);
       menuline(144, ""                       , OPTM_G_LINE);   
-   menuline(145, " Back to Keyboard"      , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Keyboard close 10
+   menuline(145, " Back to Preferences"      , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Keyboard close 10
    menuline(146, " OSM Key  : %s"         , OPTM_G_SUBMENU); -- OSM Key submenu 11
       menuline(147, " OSM Key"               , OPTM_G_HEADLINE);
       menuline(148, ""                       , OPTM_G_LINE);
@@ -1194,7 +1194,7 @@ menuline( 65, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submen
       menuline(151, " F13"                   , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_F13
       menuline(152, " MEGA + Run/Stop"       , OPTM_G_OSMKEY);                         -- C_MENU_OSMKEY_COMBO
       menuline(153, ""                       , OPTM_G_LINE);
-   menuline(154, " Back to OSM Key"       , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Key Close 11
+   menuline(154, " Back to Preferences"       , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- OSM Key Close 11
    menuline(155, ""                       , OPTM_G_LINE);
    menuline(156, " Amiga Configuration"   , OPTM_G_HEADLINE);
    menuline(157, ""                       , OPTM_G_LINE);

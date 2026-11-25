@@ -100,10 +100,11 @@ set_max_delay -datapath_only 20.000 \
 ##   CLR pins get same-clock recovery/removal checks that Vivado analyzes
 ##   automatically.
 
-set_false_path -from [get_clocks hr_clk]    -to [get_clocks hdmi_clk]
+## Do not false-path main_clk <-> hr_clk or hr_clk -> hdmi_clk.
+## avm_fifo uses XPM asynchronous FIFOs, whose scoped constraints bound
+## Gray-pointer skew and LUTRAM data paths. cdc_stable has its own 8 ns bound.
+## Clock-pair false paths override all of these and the ascal bounds above.
 set_false_path -from [get_clocks hr_clk]    -to [get_clocks hr_clk_del]
-set_false_path -from [get_clocks hr_clk]    -to [get_clocks main_clk]
-set_false_path -from [get_clocks main_clk]  -to [get_clocks hr_clk]
 
 set_multicycle_path -setup -from [get_pins CORE/i_main/Amiga/i_cpu_wrapper/cpu_inst_o/Ir*/C] -to [get_pins CORE/i_main/Amiga/i_cpu_wrapper/cpu_inst_o/nanoAddr_reg*/D] 2
 set_multicycle_path -setup -from [get_pins CORE/i_main/Amiga/i_cpu_wrapper/cpu_inst_o/Ir*/C] -to [get_pins CORE/i_main/Amiga/i_cpu_wrapper/cpu_inst_o/microAddr_reg*/D] 2
