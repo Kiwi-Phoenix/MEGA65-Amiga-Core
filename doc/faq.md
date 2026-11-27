@@ -5,13 +5,12 @@ page with the details.
 
 ## Startup and settings
 
-### The core shows the built-in splash at startup
+### The core stops with an error message at startup
 
 The core loads the Kickstart ROM from `/amiga/kick.rom` on the SD card and
-shows its built-in splash if no SD card can be mounted or the file is missing,
-unreadable, or not exactly 256 KB or 512 KB. Put a raw ROM there without byte
-swapping on a FAT32 card of at most 32 GB. A file of the right size is not
-necessarily a valid or uncorrupted ROM.
+cannot start without it. The error appears when no SD card can be mounted or
+the file is missing or unreadable. Put a raw 256 KB (262,144 bytes) dump of
+Kickstart 1.3 there, without byte swapping, on a FAT32 card of at most 32 GB.
 See [Kickstart ROM](../README.md#kickstart-rom) and
 [Installation](../README.md#installation).
 
@@ -139,6 +138,14 @@ Hold <kbd>Run/Stop</kbd> instead (in Amiga keyboard mode the
 actively-driving mouse or adapter, a mouSTer with `activepotlines=true`, or
 the simple DIY pull-up adapter. C64 mice (1350, 1351) do not work. See
 [Mouse and joystick](../README.md#mouse-and-joystick).
+
+### The mouse pointer twitches by a few pixels
+
+Seen with the Micro Tom USB adapter: the MEGA65's joystick port keeps
+triggering the adapter's scroll-wheel protocol on pin 5. A DB9 extension
+cable with wire 5 cut between the port and the adapter cures it, at the
+cost of the middle button. See
+[If the pointer twitches](../README.md#if-the-pointer-twitches).
 
 ### I need the Help key inside the Amiga
 
