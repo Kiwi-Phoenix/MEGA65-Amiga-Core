@@ -1,5 +1,23 @@
--- 2 MB Chip + 1 MB HyperRAM/1.5 MB SDRAM Slow, with a 512 KB XPM Kickstart store.
+-- RAM / Memory interface.
+-- Contains the RAM pipeline stages: cache, HyperRAM, SDRAM and BRAM.
+-- BRAM stage handles the local block RAM for fast access and caching. Provides low-latency memory access for frequently used data.
+-- And for the Amiga ROM. Provides low-latency access to the Kickstart ROM.
+--
+-- All memory access goes through the RAM pipeline stages, ensuring proper handling of cache, HyperRAM, SDRAM, and BRAM.
+-- Handles the coordination between different memory types and ensures correct data flow.
+-- Ensures proper timing and synchronization between different memory stages.
+-- Provides a unified interface for the Amiga system to access different types of memory seamlessly.
+-- Supports Chip RAM, SLOW RAM and Kickstart ROM access.--
+-- All access passes through the cache stage, ensuring that frequently used data is quickly available and reducing latency for memory operations.
+-- The Amiga Clock is stalled during memory wait states to ensure proper synchronization and timing between the CPU and memory accesses.
+--
 -- Minimig's banked addresses remain independent of the physical memory backend.
+--
+-- November 2026
+-- Author: David Raynor (Kiwi)
+-- Description: Amiga RAM interface with support for cache, HyperRAM, SDRAM, and BRAM stages.
+-- Assisted by GitHub Copilot AI for the design and implementation of the RAM interface.
+--
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -62,38 +80,38 @@ entity amiga_ram_xpm is
 end entity;
 
 architecture rtl of amiga_ram_xpm is
-    constant C_WORD_ADDR_W : positive := 21;
+    constant C_WORD_ADDR_W      : positive := 21;
     signal ram_sel, slow_sel, rom_sel : std_logic;
-    signal rd_rom : std_logic := '0';
-    signal ram_addr : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
-    signal ram_we : std_logic_vector(1 downto 0);
+    signal rd_rom               : std_logic := '0';
+    signal ram_addr             : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
+    signal ram_we               : std_logic_vector(1 downto 0);
     signal cache_dout, mem_dout : std_logic_vector(15 downto 0);
-    signal cache_waitrequest, cache_valid : std_logic;
+    signal cache_waitrequest, cache_valid    : std_logic;
     signal cache_mem_rd, mem_valid, mem_busy : std_logic;
-    signal cache_mem_we, mem_we : std_logic_vector(1 downto 0);
+    signal cache_mem_we, mem_we              : std_logic_vector(1 downto 0);
     signal cache_mem_addr, cache_mem_rd_addr, mem_addr : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
-    signal cache_mem_din, mem_din : std_logic_vector(15 downto 0);
-    signal cache_mem_burstcount : std_logic_vector(7 downto 0);
-    signal hyperram_selected : std_logic := '1';
-    signal backend_changing : std_logic;
-    signal hr_dout, sd_dout : std_logic_vector(15 downto 0);
+    signal cache_mem_din, mem_din   : std_logic_vector(15 downto 0);
+    signal cache_mem_burstcount     : std_logic_vector(7 downto 0);
+    signal hyperram_selected        : std_logic := '1';
+    signal backend_changing         : std_logic;
+    signal hr_dout, sd_dout         : std_logic_vector(15 downto 0);
     signal hr_valid, hr_busy, sd_valid, sd_busy : std_logic;
     signal hr_rd, sd_rd : std_logic;
     signal hr_we, sd_we : std_logic_vector(1 downto 0);
 
     -- The cold-boot controller emits two one-clock scrub requests, without backpressure.
     -- Retain both until the CDC command FIFO accepts them, including during local reset.
-    signal scrub_pending : std_logic_vector(1 downto 0) := "00";
-    signal scrub_active : std_logic;
-    signal scrub_addr : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
+    signal scrub_pending    : std_logic_vector(1 downto 0) := "00";
+    signal scrub_active     : std_logic;
+    signal scrub_addr       : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
 
     signal kick_we : std_logic_vector(1 downto 0);
     signal kick_din, kick_dout_a, kick_dout_b : std_logic_vector(15 downto 0);
-    signal kick_addr : std_logic_vector(18 downto 1);
+    signal kick_addr        : std_logic_vector(18 downto 1);
     signal kick_upper_qnice : std_logic := '0';
-    signal kick_upper_meta : std_logic := '0';
-    signal kick_upper : std_logic := '0';
-    attribute ASYNC_REG : string;
+    signal kick_upper_meta  : std_logic := '0';
+    signal kick_upper       : std_logic := '0';
+    attribute ASYNC_REG     : string;
     attribute ASYNC_REG of kick_upper_meta : signal is "TRUE";
     attribute ASYNC_REG of kick_upper : signal is "TRUE";
 begin
@@ -190,134 +208,167 @@ begin
     mem_we <= "11" when scrub_active = '1' and mem_busy = '0' else
               "00" when scrub_active = '1' else cache_mem_we;
     mem_addr <= scrub_addr when scrub_active = '1' else cache_mem_addr;
-    mem_din <= (others => '0') when scrub_active = '1' else cache_mem_din;
+    mem_din  <= (others => '0') when scrub_active = '1' else cache_mem_din;
 
     chip_cache_inst : entity work.chip_ram_cache3
         generic map (
-            WORD_ADDR_W => C_WORD_ADDR_W,
-            LINE_OFFSET_W => 4,
-            INDEX_W => 13
+             WORD_ADDR_W => C_WORD_ADDR_W
+            ,LINE_OFFSET_W => 4
+            ,INDEX_W => 13
         )
         port map (
-            clk => main_clk,
-            reset => amiga_reset,
-            cache_bypass => '1' when BYPASS_CHIP_RAM_CACHE else '0',
-            chip_req => ram_sel and not scrub_active and not amiga_reset,
-            chip_addr => ram_addr,
-            chip_rd => main_ram_rd and ram_sel and not scrub_active and not amiga_reset,
-            chip_we => ram_we,
-            chip_din => main_ram_wrdata,
-            chip_dma => main_ram_dma,
-            chip_dout => cache_dout,
-            chip_hit => open,
-            chip_waitrequest => cache_waitrequest,
-            chip_valid => cache_valid,
-            mem_rd => cache_mem_rd,
-            mem_we => cache_mem_we,
-            mem_addr => cache_mem_addr,
-            mem_rd_addr => cache_mem_rd_addr,
-            mem_rd_burstcount => cache_mem_burstcount,
-            mem_din => cache_mem_din,
-            mem_dout => mem_dout,
-            mem_rd_valid => mem_valid,
-            mem_busy => mem_busy
+             clk                => main_clk
+            ,reset              => amiga_reset
+            ,cache_bypass       => '1' when BYPASS_CHIP_RAM_CACHE else '0'
+            ,chip_req           => ram_sel and not scrub_active and not amiga_reset
+            ,chip_addr          => ram_addr
+            ,chip_rd            => main_ram_rd and ram_sel and not scrub_active and not amiga_reset
+            ,chip_we            => ram_we
+            ,chip_din           => main_ram_wrdata
+            ,chip_dma           => main_ram_dma
+            ,chip_dout          => cache_dout
+            ,chip_hit           => open
+            ,chip_waitrequest   => cache_waitrequest
+            ,chip_valid         => cache_valid
+            ,mem_rd             => cache_mem_rd
+            ,mem_we             => cache_mem_we
+            ,mem_addr           => cache_mem_addr
+            ,mem_rd_addr        => cache_mem_rd_addr
+            ,mem_rd_burstcount  => cache_mem_burstcount
+            ,mem_din            => cache_mem_din
+            ,mem_dout           => mem_dout
+            ,mem_rd_valid       => mem_valid
+            ,mem_busy           => mem_busy
         );
 
     chip_hyperram : entity work.ramctrl_hyperram
         generic map (
-            WORD_ADDR_W => C_WORD_ADDR_W,
-            G_BASE_ADDRESS => x"00" & C_HMAP_MACHINE_RAM(11 downto 0) & x"000"
+             WORD_ADDR_W => C_WORD_ADDR_W
+            ,G_BASE_ADDRESS => x"00" & C_HMAP_MACHINE_RAM(11 downto 0) & x"000"
         )
         port map (
-            sysclk => main_clk,
-            sys_reset_i => m2m_reset_i,
-            sys_rd => hr_rd,
-            sys_we => hr_we,
-            sys_addr => mem_addr,
-            sys_rd_addr => cache_mem_rd_addr,
-            sys_rd_burstcount => cache_mem_burstcount,
-            sys_din => mem_din,
-            sys_dout => hr_dout,
-            sys_rd_valid => hr_valid,
-            sys_busy => hr_busy,
-            write_accepted_o => open,
-            hr_clk_i => hr_clk_i,
-            hr_rst_i => hr_rst_i,
-            hr_avm_write_o => chip_avm_write_o,
-            hr_avm_read_o => chip_avm_read_o,
-            hr_avm_address_o => chip_avm_address_o,
-            hr_avm_writedata_o => chip_avm_writedata_o,
-            hr_avm_byteenable_o => chip_avm_byteenable_o,
-            hr_avm_burstcount_o => chip_avm_burstcount_o,
-            hr_avm_readdata_i => chip_avm_readdata_i,
-            hr_avm_readdatavalid_i => chip_avm_readdatavalid_i,
-            hr_avm_waitrequest_i => chip_avm_waitrequest_i
+             sysclk                 => main_clk
+            ,sys_reset_i            => m2m_reset_i
+            ,sys_rd                 => hr_rd
+            ,sys_we                 => hr_we
+            ,sys_addr               => mem_addr
+            ,sys_rd_addr            => cache_mem_rd_addr
+            ,sys_rd_burstcount      => cache_mem_burstcount
+            ,sys_din                => mem_din
+            ,sys_dout               => hr_dout
+            ,sys_rd_valid           => hr_valid
+            ,sys_busy               => hr_busy
+            ,write_accepted_o       => open
+            ,hr_clk_i               => hr_clk_i
+            ,hr_rst_i               => hr_rst_i
+            ,hr_avm_write_o         => chip_avm_write_o
+            ,hr_avm_read_o          => chip_avm_read_o
+            ,hr_avm_address_o       => chip_avm_address_o
+            ,hr_avm_writedata_o     => chip_avm_writedata_o
+            ,hr_avm_byteenable_o    => chip_avm_byteenable_o
+            ,hr_avm_burstcount_o    => chip_avm_burstcount_o
+            ,hr_avm_readdata_i      => chip_avm_readdata_i
+            ,hr_avm_readdatavalid_i => chip_avm_readdatavalid_i
+            ,hr_avm_waitrequest_i   => chip_avm_waitrequest_i
         );
 
     gen_sdram : if G_SDRAM generate
-        signal fifo_reset : std_logic;
+        signal fifo_reset   : std_logic;
         signal avm_write, avm_read, avm_wait, avm_valid : std_logic;
-        signal avm_address : std_logic_vector(31 downto 0);
+        signal avm_address  : std_logic_vector(31 downto 0);
         signal avm_writedata, avm_readdata : std_logic_vector(15 downto 0);
-        signal avm_be : std_logic_vector(1 downto 0);
-        signal avm_burst : std_logic_vector(7 downto 0);
+        signal avm_be       : std_logic_vector(1 downto 0);
+        signal avm_burst    : std_logic_vector(7 downto 0);
         signal ctrl_write, ctrl_read, ctrl_wait, ctrl_valid : std_logic;
         signal ctrl_address : std_logic_vector(31 downto 0);
         signal ctrl_writedata, ctrl_readdata : std_logic_vector(15 downto 0);
-        signal ctrl_be : std_logic_vector(1 downto 0);
-        signal ctrl_burst : std_logic_vector(7 downto 0);
+        signal ctrl_be      : std_logic_vector(1 downto 0);
+        signal ctrl_burst   : std_logic_vector(7 downto 0);
     begin
         i_fifo_reset : xpm_cdc_sync_rst
             generic map (INIT_SYNC_FF => 1)
             port map (
-                src_rst => m2m_reset_i or sdram_rst_i,
-                dest_clk => sdram_clk_i, dest_rst => fifo_reset
+                 src_rst    => m2m_reset_i or sdram_rst_i
+                ,dest_clk   => sdram_clk_i, dest_rst => fifo_reset
             );
         -- Reuse the ordered Avalon CDC adapter; SDRAM starts at word zero.
         i_sdram_cdc : entity work.ramctrl_hyperram
             generic map (WORD_ADDR_W => C_WORD_ADDR_W, G_BASE_ADDRESS => x"00000000")
             port map (
-                sysclk => main_clk, sys_reset_i => m2m_reset_i,
-                sys_rd => sd_rd, sys_we => sd_we, sys_addr => mem_addr,
-                sys_rd_addr => cache_mem_rd_addr, sys_rd_burstcount => cache_mem_burstcount,
-                sys_din => mem_din, sys_dout => sd_dout,
-                sys_rd_valid => sd_valid, sys_busy => sd_busy,
-                write_accepted_o => open,
-                hr_clk_i => sdram_clk_i, hr_rst_i => fifo_reset,
-                hr_avm_write_o => avm_write, hr_avm_read_o => avm_read,
-                hr_avm_address_o => avm_address, hr_avm_writedata_o => avm_writedata,
-                hr_avm_byteenable_o => avm_be, hr_avm_burstcount_o => avm_burst,
-                hr_avm_readdata_i => avm_readdata, hr_avm_readdatavalid_i => avm_valid,
-                hr_avm_waitrequest_i => avm_wait
+                 sysclk                 => main_clk
+                ,sys_reset_i            => m2m_reset_i
+                ,sys_rd                 => sd_rd
+                ,sys_we                 => sd_we
+                ,sys_addr               => mem_addr
+                ,sys_rd_addr            => cache_mem_rd_addr
+                ,sys_rd_burstcount      => cache_mem_burstcount
+                ,sys_din                => mem_din
+                ,sys_dout               => sd_dout
+                ,sys_rd_valid           => sd_valid
+                ,sys_busy               => sd_busy
+                ,write_accepted_o       => open
+                ,hr_clk_i               => sdram_clk_i
+                ,hr_rst_i               => fifo_reset
+                ,hr_avm_write_o         => avm_write
+                ,hr_avm_read_o          => avm_read
+                ,hr_avm_address_o       => avm_address
+                ,hr_avm_writedata_o     => avm_writedata
+                ,hr_avm_byteenable_o    => avm_be
+                ,hr_avm_burstcount_o    => avm_burst
+                ,hr_avm_readdata_i      => avm_readdata
+                ,hr_avm_readdatavalid_i => avm_valid
+                ,hr_avm_waitrequest_i   => avm_wait
             );
         i_burst_bridge : entity work.avm_sdram_bridge
             port map (
-                clk_i => sdram_clk_i, rst_i => fifo_reset,
-                s_write_i => avm_write, s_read_i => avm_read, s_address_i => avm_address,
-                s_writedata_i => avm_writedata, s_byteenable_i => avm_be,
-                s_burstcount_i => avm_burst, s_waitrequest_o => avm_wait,
-                s_readdata_o => avm_readdata, s_readdatavalid_o => avm_valid,
-                m_write_o => ctrl_write, m_read_o => ctrl_read, m_address_o => ctrl_address,
-                m_writedata_o => ctrl_writedata, m_byteenable_o => ctrl_be,
-                m_burstcount_o => ctrl_burst,
-                m_waitrequest_i => ctrl_wait, m_readdata_i => ctrl_readdata,
-                m_readdatavalid_i => ctrl_valid
+                 clk_i              => sdram_clk_i
+                ,rst_i              => fifo_reset
+                ,s_write_i          => avm_write
+                ,s_read_i           => avm_read
+                ,s_address_i        => avm_address
+                ,s_writedata_i      => avm_writedata
+                ,s_byteenable_i     => avm_be
+                ,s_burstcount_i     => avm_burst
+                ,s_waitrequest_o    => avm_wait
+                ,s_readdata_o       => avm_readdata
+                ,s_readdatavalid_o  => avm_valid
+                ,m_write_o          => ctrl_write
+                ,m_read_o           => ctrl_read
+                ,m_address_o        => ctrl_address
+                ,m_writedata_o      => ctrl_writedata
+                ,m_byteenable_o     => ctrl_be
+                ,m_burstcount_o     => ctrl_burst
+                ,m_waitrequest_i    => ctrl_wait
+                ,m_readdata_i       => ctrl_readdata
+                ,m_readdatavalid_i  => ctrl_valid
             );
         i_sdram : entity work.sdram
             port map (
-                clk_i => sdram_clk_i, sample_clk_i => sdram_sample_clk_i, rst_i => sdram_rst_i,
-                avm_write_i => ctrl_write, avm_read_i => ctrl_read,
-                avm_address_i => ctrl_address, avm_writedata_i => ctrl_writedata,
-                avm_byteenable_i => ctrl_be, avm_burstcount_i => ctrl_burst,
-                avm_waitrequest_o => ctrl_wait, avm_readdata_o => ctrl_readdata,
-                avm_readdatavalid_o => ctrl_valid,
-                sdram_a_o => sdram_o.a, sdram_ba_o => sdram_o.ba,
-                sdram_cas_n_o => sdram_o.cas_n, sdram_cke_o => sdram_o.cke,
-                sdram_clk_o => sdram_o.clk, sdram_cs_n_o => sdram_o.cs_n,
-                sdram_dq_in_i => sdram_dq_i, sdram_dqmh_o => sdram_o.dqmh,
-                sdram_dqml_o => sdram_o.dqml, sdram_dq_oe_n_o => sdram_o.dq_oe_n,
-                sdram_dq_out_o => sdram_o.dq_out,
-                sdram_ras_n_o => sdram_o.ras_n, sdram_we_n_o => sdram_o.we_n
+                 clk_i                  => sdram_clk_i
+                ,sample_clk_i           => sdram_sample_clk_i
+                ,rst_i                  => sdram_rst_i
+                ,avm_write_i            => ctrl_write
+                ,avm_read_i             => ctrl_read
+                ,avm_address_i          => ctrl_address
+                ,avm_writedata_i        => ctrl_writedata
+                ,avm_byteenable_i       => ctrl_be
+                ,avm_burstcount_i       => ctrl_burst
+                ,avm_waitrequest_o      => ctrl_wait
+                ,avm_readdata_o         => ctrl_readdata
+                ,avm_readdatavalid_o    => ctrl_valid
+                ,sdram_a_o              => sdram_o.a
+                ,sdram_ba_o             => sdram_o.ba
+                ,sdram_cas_n_o          => sdram_o.cas_n
+                ,sdram_cke_o            => sdram_o.cke
+                ,sdram_clk_o            => sdram_o.clk
+                ,sdram_cs_n_o           => sdram_o.cs_n
+                ,sdram_dq_in_i          => sdram_dq_i
+                ,sdram_dqmh_o           => sdram_o.dqmh
+                ,sdram_dqml_o           => sdram_o.dqml
+                ,sdram_dq_oe_n_o        => sdram_o.dq_oe_n
+                ,sdram_dq_out_o         => sdram_o.dq_out
+                ,sdram_ras_n_o          => sdram_o.ras_n
+                ,sdram_we_n_o           => sdram_o.we_n
             );
     end generate;
     gen_no_sdram : if not G_SDRAM generate
@@ -376,18 +427,18 @@ begin
     end process;
     kick_rom : entity work.Amiga_ROM
         generic map (
-            MEMORY_SIZE_BITS => 512 * 1024 * 8,
-            ADDR_WIDTH => 18,
-            DATA_WIDTH => 16
+             MEMORY_SIZE_BITS => 512 * 1024 * 8
+            ,ADDR_WIDTH => 18
+            ,DATA_WIDTH => 16
         )
         port map (
-            main_clk => main_clk,
-            main_ram_addr_i => kick_addr,
-            kick_dout_a => kick_dout_a,
-            qnice_clk_i => qnice_clk_i,
-            qnice_dev_addr_i => qnice_dev_addr_i(18 downto 1),
-            kick_we_b => kick_we,
-            kick_din_b => kick_din,
-            kick_dout_b => kick_dout_b
+             main_clk           => main_clk
+            ,main_ram_addr_i    => kick_addr
+            ,kick_dout_a        => kick_dout_a
+            ,qnice_clk_i        => qnice_clk_i
+            ,qnice_dev_addr_i   => qnice_dev_addr_i(18 downto 1)
+            ,kick_we_b          => kick_we
+            ,kick_din_b         => kick_din
+            ,kick_dout_b        => kick_dout_b
         );
 end architecture;

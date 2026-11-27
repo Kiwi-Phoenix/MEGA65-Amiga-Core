@@ -5,23 +5,23 @@ use ieee.numeric_std.all;
 
 entity avm_sdram_bridge is
     port (
-        clk_i, rst_i : in std_logic;
+        clk_i, rst_i        : in std_logic;
         s_write_i, s_read_i : in std_logic;
-        s_address_i : in std_logic_vector(31 downto 0);
-        s_writedata_i : in std_logic_vector(15 downto 0);
-        s_byteenable_i : in std_logic_vector(1 downto 0);
-        s_burstcount_i : in std_logic_vector(7 downto 0);
-        s_waitrequest_o : out std_logic;
-        s_readdata_o : out std_logic_vector(15 downto 0);
-        s_readdatavalid_o : out std_logic;
+        s_address_i         : in std_logic_vector(31 downto 0);
+        s_writedata_i       : in std_logic_vector(15 downto 0);
+        s_byteenable_i      : in std_logic_vector(1 downto 0);
+        s_burstcount_i      : in std_logic_vector(7 downto 0);
+        s_waitrequest_o     : out std_logic;
+        s_readdata_o        : out std_logic_vector(15 downto 0);
+        s_readdatavalid_o   : out std_logic;
         m_write_o, m_read_o : out std_logic;
-        m_address_o : out std_logic_vector(31 downto 0);
-        m_writedata_o : out std_logic_vector(15 downto 0);
-        m_byteenable_o : out std_logic_vector(1 downto 0);
-        m_burstcount_o : out std_logic_vector(7 downto 0);
-        m_waitrequest_i : in std_logic;
-        m_readdata_i : in std_logic_vector(15 downto 0);
-        m_readdatavalid_i : in std_logic
+        m_address_o         : out std_logic_vector(31 downto 0);
+        m_writedata_o       : out std_logic_vector(15 downto 0);
+        m_byteenable_o      : out std_logic_vector(1 downto 0);
+        m_burstcount_o      : out std_logic_vector(7 downto 0);
+        m_waitrequest_i     : in std_logic;
+        m_readdata_i        : in std_logic_vector(15 downto 0);
+        m_readdatavalid_i   : in std_logic
     );
 end entity;
 
@@ -64,11 +64,11 @@ begin
                                    to_integer(unsigned(s_address_i(9 downto 0))) +
                                    to_integer(unsigned(s_burstcount_i)) <= 1024
                                 report "SDRAM read burst exceeds a cache line or crosses a row" severity failure;
-                            address <= unsigned(s_address_i);
-                            remaining <= to_integer(unsigned(s_burstcount_i));
-                            burstcount <= s_burstcount_i;
-                            data <= s_writedata_i;
-                            be <= s_byteenable_i;
+                            address     <= unsigned(s_address_i);
+                            remaining   <= to_integer(unsigned(s_burstcount_i));
+                            burstcount  <= s_burstcount_i;
+                            data        <= s_writedata_i;
+                            be          <= s_byteenable_i;
                             if s_read_i = '1' then
                                 state <= READ_CMD;
                             else

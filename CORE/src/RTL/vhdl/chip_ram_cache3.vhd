@@ -1,11 +1,12 @@
-----------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------
 -- chip_ram_cache3.vhd
-----------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------
 -- Two-way set-associative, write-through Chip RAM cache with block-RAM data storage.
 -- Cache hits have one clock of read latency because block RAM is synchronous.
 --
 -- Sept 2026   David Raynor (kiwi)
-----------------------------------------------------------------------------------
+-- Assisted by GitHub Copilot AI for the design and implementation of the Chip RAM cache.
+-----------------------------------------------------------------------------------------
 
 library ieee;
 use ieee.std_logic_1164.all;

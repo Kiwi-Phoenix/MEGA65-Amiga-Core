@@ -24,7 +24,7 @@ entity Amiga_ROM is
     
     );
     Port ( 
-        main_clk   : in  std_logic;
+        main_clk            : in  std_logic;
 
         -- Load ROM from QNICE interface (M2M)
         qnice_clk_i         : in  std_logic;

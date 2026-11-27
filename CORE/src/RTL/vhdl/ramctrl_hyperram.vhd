@@ -1,4 +1,10 @@
 -- Ordered machine-RAM requests through the framework's main-clock/HyperRAM CDC FIFO.
+--
+-- Sept 2026   David Raynor (kiwi)
+-- Assisted by GitHub Copilot AI for the design and implementation of the HyperRAM controller.
+-----------------------------------------------------------------------------------------------
+
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -39,16 +45,16 @@ end entity;
 
 architecture rtl of ramctrl_hyperram is
     signal fifo_waitrequest, fifo_read, fifo_write, fifo_valid : std_logic;
-    signal read_pending : std_logic := '0';
-    signal read_addr : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
-    signal read_burstcount : std_logic_vector(7 downto 0) := x"01";
-    signal fifo_burstcount : std_logic_vector(7 downto 0);
+    signal read_pending     : std_logic := '0';
+    signal read_addr        : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
+    signal read_burstcount  : std_logic_vector(7 downto 0) := x"01";
+    signal fifo_burstcount  : std_logic_vector(7 downto 0);
     signal read_outstanding : natural range 0 to 255 := 0;
-    signal request_address : std_logic_vector(31 downto 0);
-    signal write_seen : std_logic := '0';
-    signal last_write_addr : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
-    signal last_write_data : std_logic_vector(15 downto 0) := (others => '0');
-    signal last_write_be : std_logic_vector(1 downto 0) := "00";
+    signal request_address  : std_logic_vector(31 downto 0);
+    signal write_seen       : std_logic := '0';
+    signal last_write_addr  : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
+    signal last_write_data  : std_logic_vector(15 downto 0) := (others => '0');
+    signal last_write_be    : std_logic_vector(1 downto 0) := "00";
 begin
     -- Present a read pulse immediately; retain it only if the FIFO is full.
     fifo_read <= (sys_rd or read_pending) and not sys_reset_i;
@@ -114,34 +120,34 @@ begin
 
     i_avm_fifo : entity work.avm_fifo
         generic map (
-            G_WR_DEPTH => WRITE_FIFO_DEPTH,
-            G_RD_DEPTH => READ_FIFO_DEPTH,
-            G_FILL_SIZE => 6,
-            G_ADDRESS_SIZE => 32,
-            G_DATA_SIZE => 16
+             G_WR_DEPTH     => WRITE_FIFO_DEPTH
+            ,G_RD_DEPTH     => READ_FIFO_DEPTH
+            ,G_FILL_SIZE    => 6
+            ,G_ADDRESS_SIZE => 32
+            ,G_DATA_SIZE    => 16
         )
         port map (
-            s_clk_i => sysclk,
-            s_rst_i => sys_reset_i,
-            s_avm_waitrequest_o => fifo_waitrequest,
-            s_avm_write_i => fifo_write,
-            s_avm_read_i => fifo_read,
-            s_avm_address_i => request_address,
-            s_avm_writedata_i => sys_din,
-            s_avm_byteenable_i => sys_we,
-            s_avm_burstcount_i => fifo_burstcount,
-            s_avm_readdata_o => sys_dout,
-            s_avm_readdatavalid_o => fifo_valid,
-            m_clk_i => hr_clk_i,
-            m_rst_i => hr_rst_i,
-            m_avm_waitrequest_i => hr_avm_waitrequest_i,
-            m_avm_write_o => hr_avm_write_o,
-            m_avm_read_o => hr_avm_read_o,
-            m_avm_address_o => hr_avm_address_o,
-            m_avm_writedata_o => hr_avm_writedata_o,
-            m_avm_byteenable_o => hr_avm_byteenable_o,
-            m_avm_burstcount_o => hr_avm_burstcount_o,
-            m_avm_readdata_i => hr_avm_readdata_i,
-            m_avm_readdatavalid_i => hr_avm_readdatavalid_i
+             s_clk_i                => sysclk
+            ,s_rst_i                => sys_reset_i
+            ,s_avm_waitrequest_o    => fifo_waitrequest
+            ,s_avm_write_i          => fifo_write
+            ,s_avm_read_i           => fifo_read
+            ,s_avm_address_i        => request_address
+            ,s_avm_writedata_i      => sys_din
+            ,s_avm_byteenable_i     => sys_we
+            ,s_avm_burstcount_i     => fifo_burstcount
+            ,s_avm_readdata_o       => sys_dout
+            ,s_avm_readdatavalid_o  => fifo_valid
+            ,m_clk_i                => hr_clk_i
+            ,m_rst_i                => hr_rst_i
+            ,m_avm_waitrequest_i    => hr_avm_waitrequest_i
+            ,m_avm_write_o          => hr_avm_write_o
+            ,m_avm_read_o           => hr_avm_read_o
+            ,m_avm_address_o        => hr_avm_address_o
+            ,m_avm_writedata_o      => hr_avm_writedata_o
+            ,m_avm_byteenable_o     => hr_avm_byteenable_o
+            ,m_avm_burstcount_o     => hr_avm_burstcount_o
+            ,m_avm_readdata_i       => hr_avm_readdata_i
+            ,m_avm_readdatavalid_i  => hr_avm_readdatavalid_i
         );
 end architecture;
