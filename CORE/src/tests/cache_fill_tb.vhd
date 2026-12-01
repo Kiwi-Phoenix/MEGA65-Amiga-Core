@@ -15,6 +15,9 @@ architecture test of cache_fill_tb is
     signal we, mem_we : std_logic_vector(1 downto 0) := "00";
     signal din, dout, mem_din, mem_dout : std_logic_vector(15 downto 0) := (others => '0');
     signal busy, valid, mem_rd : std_logic;
+    signal wide_valid : std_logic;
+    signal wide_count : std_logic_vector(1 downto 0) := "00";
+    signal dout4 : std_logic_vector(63 downto 0);
     signal mem_valid, mem_busy : std_logic := '0';
     signal burst : std_logic_vector(7 downto 0);
 begin
@@ -26,6 +29,7 @@ begin
             chip_req => req, chip_addr => addr, chip_rd => rd,
             chip_we => we, chip_din => din, chip_dma => '1',
             chip_dout => dout, chip_hit => open, chip_waitrequest => busy,
+            chip_dout4 => dout4, chip_wide_count => wide_count, chip_wide_valid => wide_valid,
             chip_valid => valid, mem_rd => mem_rd, mem_we => mem_we,
             mem_addr => mem_addr, mem_rd_addr => mem_rd_addr,
             mem_rd_burstcount => burst, mem_din => mem_din,
@@ -88,12 +92,25 @@ begin
             assert valid = '1' and busy = '0' and dout = x"5100"
                 report "Held early response was not stable" severity failure;
         end loop;
+        wide_count <= "01"; tick;
+        assert wide_valid = '0' report "Wide read exposed an unfilled second word" severity failure;
+        beat(16#5101#);
+        assert wide_valid = '1' and dout4(63 downto 32) = x"51005101"
+            report "Two-word fill did not restart after both words arrived" severity failure;
+        wide_count <= "11"; tick;
+        assert wide_valid = '0' report "Four-word read exposed unfilled words" severity failure;
+        beat(16#5102#);
+        assert wide_valid = '0' report "Four-word read exposed an unfilled final word" severity failure;
+        beat(16#5103#);
+        assert wide_valid = '1' and dout4 = x"5100510151025103"
+            report "Four-word fill did not restart with complete data" severity failure;
+        wide_count <= "00";
         select_word(16#10F#);
         assert valid = '0' and busy = '1' report "Unfilled tail became readable" severity failure;
         select_word(16#200#);
         assert valid = '0' and busy = '1' and mem_rd = '0'
             report "Unrelated miss did not wait for the in-flight fill" severity failure;
-        for n in 1 to 14 loop
+        for n in 4 to 14 loop
             beat(16#5100# + n);
             assert valid = '0' and busy = '1' and mem_rd = '0'
                 report "Unrelated miss consumed a partial fill" severity failure;
@@ -144,6 +161,10 @@ begin
         assert valid = '1' and busy = '0' and dout = x"620F" and
                mem_rd = '0'
             report "Ready different-set read did not complete before the fill tail" severity failure;
+        wide_count <= "11"; tick;
+        assert wide_valid = '1' and dout4 = x"620F620C620D620E"
+            report "Different-set wide hit during fill returned incorrect wrapped data" severity failure;
+        wide_count <= "00";
         beat(16#8321#);
         assert valid = '1' and busy = '0' and dout = x"620F" and
                mem_rd = '0'

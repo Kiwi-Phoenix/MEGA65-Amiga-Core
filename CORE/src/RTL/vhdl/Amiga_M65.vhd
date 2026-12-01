@@ -287,6 +287,7 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
         ram_ctrl_addr     : std_logic_vector(28 downto 1);
 
         ramdata_out       : std_logic_vector(15 downto 0);
+        chip48            : std_logic_vector(47 downto 0);
 
         -- Fastchip
         cyc                : std_logic;
@@ -356,6 +357,7 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
         ram_oe_n            : std_logic;
         ram_rd              : std_logic;
         ram_dma             : std_logic;
+        ram_fetch_words     : std_logic_vector(1 downto 0);
         -- System
         rst_out             : std_logic;
         -- RS232 interface signals
@@ -782,16 +784,18 @@ minimig : entity work.minimig_m65A
          ,ram_oe_n              => mini.ram_oe_n   
          ,ram_rd                => mini.ram_rd
          ,ram_dma               => mini.ram_dma
+         ,ram_fetch_words       => mini.ram_fetch_words
         --  ,dbg_ram_mux_o         => dbg_cpu_mux(15 downto 0)
         --  ,dbg_custom_mux_o      => dbg_cpu_mux(31 downto 16)
         --  ,dbg_gary_mux_o        => dbg_cpu_mux(47 downto 32)
         --  ,dbg_cpu_mux_o         => dbg_cpu_mux(63 downto 48)
 
-         ,chip48                => (others => '0') 
+         ,chip48                => int.chip48
 
          ,rst_ext               => ip.amiga_reset 
          ,rst_out               => open
          ,clk                   => ip.main_clk
+         ,phase_hold            => amiga_clk.hold
          ,clk7_en               => amiga_clk.clk7_en
          ,clk7n_en              => amiga_clk.clk7n_en
          ,c1                    => amiga_clk.c1
@@ -977,9 +981,11 @@ minimig : entity work.minimig_m65A
          ,main_ram_we_n         => mini.ram_we_n
          ,main_ram_rd           => mini.ram_rd
          ,main_ram_dma          => mini.ram_dma
+         ,main_ram_fetch_words  => mini.ram_fetch_words
          ,main_ram_bhe_n        => mini.ram_bhe_n
          ,main_ram_ble_n        => mini.ram_ble_n
          ,main_ram_rddata       => int.ramdata_out
+         ,main_ram_chip48       => int.chip48
          ,amiga_chip_scrub      => ip.amiga_chip_scrub
          ,amiga_chip_scrub_addr => ip.amiga_chip_scrub_addr
          ,ram_waitrequest_o     => ram_waitrequest

@@ -40,6 +40,7 @@ module agnus_wrapper
 	,output            harddis
 	,output            varbeamen
 	,output            int3            // blitter finished interrupt (to Paula)
+	,output            blit_nasty
 	,input  [3:0]      audio_dmal      // audio dma data transfer request (from Paula)
 	,input  [3:0]      audio_dmas      // audio dma location pointer restart (from Paula)
 	,input             disk_dmal       // disk dma data transfer request (from Paula)
@@ -88,6 +89,7 @@ agnus
 	,.harddis           (harddis)
 	,.varbeamen         (varbeamen)
 	,.int3              (int3)
+	,.blit_nasty        (blit_nasty)
 	,.audio_dmal        (audio_dmal)
 	,.audio_dmas        (audio_dmas)
 	,.disk_dmal         (disk_dmal)

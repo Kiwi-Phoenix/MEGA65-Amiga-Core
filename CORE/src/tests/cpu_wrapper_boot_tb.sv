@@ -45,6 +45,7 @@ module cpu_wrapper_boot_tb #(parameter STALL_CLOCK = 0, parameter USE_68020 = 0,
     );
     // The real CPU-side Minimig bridge; RAM data is garbage until the wait ends.
     minimig_m68k_bridge bridge (
+        .blit_nasty(1'b0),
         .clk(clk), .clk7_en(clk7_en), .clk7n_en(clk7n_en), .c1(c1), .c3(c3), .eclk(eclk),
         .vpa(1'b0), .dbr(1'b0), .dbs(1'b0), .xbs(1'b0), .nrdy(1'b0), .bls(), .cck(cck),
         .memory_config(4'd0), ._as(as_n), ._lds(lds_n), ._uds(uds_n), .r_w(rw),

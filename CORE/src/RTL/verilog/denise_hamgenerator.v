@@ -6,6 +6,7 @@
 module denise_hamgenerator
 (
   input  wire           clk,              // 28MHz clock
+  input  wire           hold,
   input  wire           clk7_en,          // 7MHz clock enable
   input  wire [  9-1:1] reg_address_in,   // register adress inputs
   input  wire [ 12-1:0] data_in,          // bus data in
@@ -38,7 +39,7 @@ reg  [ 8-1:0] select_r;
 denise_colortable_ram_mf clut
 (
   .clock      (clk    ),
-  .enable     (1'b1   ),
+  .enable     (~hold  ),
   .wraddress  (wr_adr ),
   .wren       (wr_en  ),
   .byteena_a  (wr_bs  ),
@@ -53,12 +54,12 @@ wire [12-1:0] color_lo = rd_dat[12-1+ 0:0+ 0];
 wire [24-1:0] color = {color_hi[11:8], color_lo[11:8], color_hi[7:4], color_lo[7:4], color_hi[3:0], color_lo[3:0]};
 
 // register previous rgb value
-always @ (posedge clk) begin
+always @ (posedge clk) if (!hold) begin
   rgb_prev <= #1 rgb;
 end
 
 // register previous select
-always @ (posedge clk) begin
+always @ (posedge clk) if (!hold) begin
   select_r <= #1 select_xored;
 end
 

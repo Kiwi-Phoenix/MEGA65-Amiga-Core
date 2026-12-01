@@ -30,7 +30,12 @@ architecture test of hyperram_memory_tb is
     signal din, dout : std_logic_vector(15 downto 0);
     signal we_n, bhe_n, ble_n : std_logic := '1';
     signal rd, dma : std_logic := '0';
+    signal fetch_words : std_logic_vector(1 downto 0) := "00";
+    signal chip48 : std_logic_vector(47 downto 0);
     signal busy, valid : std_logic;
+    signal phase_clk7, phase_clk7n : std_logic;
+    signal bus_hold : std_logic;
+    signal held_cycles : natural := 0;
     signal scrub : std_logic := '0';
     signal scrub_addr : std_logic_vector(17 downto 0) := (others => '0');
     signal qce, qwe : std_logic := '0';
@@ -65,7 +70,25 @@ begin
     sd_dq_input <= transport sd_dq after G_SDRAM_INPUT_DELAY;
     process(clk)
     begin
-        if rising_edge(clk) then main_cycles <= main_cycles + 1; end if;
+        if rising_edge(clk) then
+            main_cycles <= main_cycles + 1;
+            if bus_hold = '1' then held_cycles <= held_cycles + 1; end if;
+        end if;
+    end process;
+    bus_clock : entity work.Amiga_Clk
+        port map (
+            clk_28 => clk, reset_n => not local_reset,
+            ram_waitrequest_i => busy, ram_valid_i => valid, ram_dma_i => dma,
+            clk7_en => phase_clk7, clk7n_en => phase_clk7n,
+            c1 => open, c3 => open, cck => open, eclk => open, hold_o => bus_hold
+        );
+    process(clk)
+    begin
+        if rising_edge(clk) and local_reset = '0' and phase_clk7 = '1' and
+           rd = '1' and dma = '1' and fetch_words /= "00" then
+            assert valid = '1' and busy = '0'
+                report "Amiga data phase consumed an incomplete wide fetch" severity failure;
+        end if;
     end process;
     dut : entity work.amiga_ram_xpm
         generic map (BYPASS_CHIP_RAM_CACHE => G_BYPASS, G_SDRAM => G_SDRAM)
@@ -73,6 +96,7 @@ begin
             main_clk => clk, amiga_reset => local_reset,
             main_ram_addr => addr, main_ram_wrdata => din, main_ram_we_n => we_n,
             main_ram_rd => rd, main_ram_dma => dma, main_ram_bhe_n => bhe_n,
+            main_ram_fetch_words => fetch_words, main_ram_chip48 => chip48,
             main_ram_ble_n => ble_n, main_ram_rddata => dout,
             amiga_chip_scrub_addr => scrub_addr, amiga_chip_scrub => scrub,
             ram_waitrequest_o => busy, ram_valid_o => valid,
@@ -318,6 +342,90 @@ begin
                 end if;
             end if;
         end procedure;
+        procedure check_wide_fetches(label_text : string) is
+            type words_t is array(0 to 3) of std_logic_vector(15 downto 0);
+            constant words : words_t := (x"1234", x"5678", x"9ABC", x"DEF0");
+            variable expected : std_logic_vector(47 downto 0);
+            procedure read_wide(offset : natural; count : natural) is
+                variable held_start : natural;
+            begin
+                wait until falling_edge(clk);
+                while phase_clk7n /= '1' loop wait until falling_edge(clk); end loop;
+                held_start := held_cycles;
+                addr <= std_logic_vector(to_unsigned(16#3018# / 2 + offset, addr'length));
+                rd <= '1'; dma <= '1';
+                fetch_words <= std_logic_vector(to_unsigned(count, 2));
+                tick;
+                for n in 0 to 10000 loop
+                    exit when valid = '1' and busy = '0';
+                    tick;
+                    assert n < 10000 report "Wide DMA read timed out" severity failure;
+                end loop;
+                expected := (others => '0');
+                for n in 1 to count loop
+                    expected(63 - 16 * n downto 48 - 16 * n) := words((offset + n) mod 4);
+                end loop;
+                assert dout = words(offset) and chip48 = expected
+                    report label_text & " wide DMA offset " & integer'image(offset) &
+                           " count " & integer'image(count) & ": first=" & to_hstring(dout) &
+                           " extra=" & to_hstring(chip48) & " expected=" & to_hstring(expected)
+                    severity failure;
+                if not G_BYPASS and offset > 0 then
+                    assert held_cycles = held_start
+                        report label_text & " warm wide fetch stalled the bus" severity failure;
+                end if;
+                for n in 1 to 8 loop
+                    tick;
+                    assert valid = '1' and busy = '0' and
+                           dout = words(offset) and chip48 = expected
+                        report "Held wide fetch response changed" severity failure;
+                end loop;
+            end procedure;
+        begin
+            for n in 0 to 3 loop write_word(16#3018# + 2 * n, words(n)); end loop;
+            write_word(16#3020#, x"BAD0");
+            local_reset <= '1'; tick; local_reset <= '0';
+            wait for 200 us;
+            for offset in 0 to 3 loop
+                read_wide(offset, 1);
+                read_wide(offset, 3);
+            end loop;
+            rd <= '0'; dma <= '0'; fetch_words <= "00"; tick;
+            assert chip48 = expected report "Extra words did not survive the bus handoff" severity failure;
+            write_word(16#301A#, x"AB00", "10");
+            wait until falling_edge(clk);
+            while phase_clk7n /= '1' loop wait until falling_edge(clk); end loop;
+            addr <= std_logic_vector(to_unsigned(16#3018# / 2, addr'length));
+            rd <= '1'; dma <= '1'; fetch_words <= "11";
+            tick;
+            for n in 0 to 10000 loop
+                exit when valid = '1' and busy = '0';
+                tick;
+                assert n < 10000 report "Wide fetch after byte write timed out" severity failure;
+            end loop;
+            assert dout = x"1234" and chip48 = x"AB789ABCDEF0"
+                report "Wide fetch missed the coherent byte write" severity failure;
+            rd <= '0'; dma <= '0'; fetch_words <= "00"; tick;
+
+            -- Abort with a fetch outstanding, not merely after its response.
+            local_reset <= '1'; tick; local_reset <= '0';
+            wait for 200 us;
+            wait until falling_edge(clk);
+            while phase_clk7n /= '1' loop wait until falling_edge(clk); end loop;
+            addr <= std_logic_vector(to_unsigned(16#3018# / 2, addr'length));
+            rd <= '1'; dma <= '1'; fetch_words <= "11";
+            tick;
+            assert busy = '1' and valid = '0'
+                report "Wide fetch completed before all words arrived" severity failure;
+            local_reset <= '1'; rd <= '0'; tick;
+            assert chip48 = x"000000000000"
+                report "Reset retained an old wide response" severity failure;
+            dma <= '0'; fetch_words <= "00"; local_reset <= '0';
+            wait for 200 us;
+            read_word(16#3018#, x"1234");
+            read_word(16#301A#, x"AB78");
+            report "PASS: " & label_text & " AGA wide fetch ordering, wrap, held response, byte write and reset";
+        end procedure;
         variable before_reads, before_writes : natural;
     begin
         wait for 300 ns;
@@ -452,6 +560,7 @@ begin
         dma <= '0';
 
         measure_line("HyperRAM", false);
+        check_wide_fetches("HyperRAM");
         -- The power-on splash is initialized before any QNICE ROM write.
         read_word(16#780000#, x"0007");
         read_word(16#780002#, x"FF00");
@@ -497,6 +606,7 @@ begin
             read_word(16#002200#, x"FFFF");
             report "SDRAM repeated read latency: " & integer'image(last_read_cycles) & " main-clock cycles";
             measure_line("SDRAM", true);
+            check_wide_fetches("SDRAM");
             for bank in 0 to 6 loop
                 if bank < 4 then
                     write_word(bank * 16#80000#, std_logic_vector(to_unsigned(16#5000# + bank, 16)));

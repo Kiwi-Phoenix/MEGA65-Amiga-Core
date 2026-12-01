@@ -30,6 +30,9 @@ entity chip_ram_cache3 is
         chip_din         : in  std_logic_vector(15 downto 0);
         chip_dma         : in  std_logic;
         chip_dout        : out std_logic_vector(15 downto 0);
+        chip_dout4       : out std_logic_vector(63 downto 0) := (others => '0');
+        chip_wide_count  : in std_logic_vector(1 downto 0) := "00";
+        chip_wide_valid  : out std_logic := '0';
         chip_hit         : out std_logic;
         chip_waitrequest : out std_logic;
         chip_valid       : out std_logic;
@@ -54,14 +57,11 @@ architecture rtl of chip_ram_cache3 is
     constant TAG_W     : integer := WORD_ADDR_W - SET_W - LINE_OFFSET_W;
     constant WAY_DEPTH : integer := NUM_SETS * LINE_SIZE;
 
-    type cache_mem_t is array (0 to WAY_DEPTH-1) of std_logic_vector(7 downto 0);
+    type cache_mem_t is array (0 to WAY_DEPTH/4-1) of std_logic_vector(7 downto 0);
+    type bank_data_t is array (0 to 3) of std_logic_vector(7 downto 0);
     type tag_array_t is array (0 to NUM_SETS-1) of std_logic_vector(TAG_W-1 downto 0);
     type bit_array_t is array (0 to NUM_SETS-1) of std_logic;
 
-    signal cache_data_lo_0 : cache_mem_t;
-    signal cache_data_hi_0 : cache_mem_t;
-    signal cache_data_lo_1 : cache_mem_t;
-    signal cache_data_hi_1 : cache_mem_t;
     signal tag_array_0     : tag_array_t;
     signal tag_array_1     : tag_array_t;
     signal val_array_0     : bit_array_t := (others => '0');
@@ -69,10 +69,6 @@ architecture rtl of chip_ram_cache3 is
     signal lru_array       : bit_array_t := (others => '0');
 
     attribute ram_style : string;
-    attribute ram_style of cache_data_lo_0 : signal is "block";
-    attribute ram_style of cache_data_hi_0 : signal is "block";
-    attribute ram_style of cache_data_lo_1 : signal is "block";
-    attribute ram_style of cache_data_hi_1 : signal is "block";
     attribute ram_style of tag_array_0     : signal is "distributed";
     attribute ram_style of tag_array_1     : signal is "distributed";
     attribute ram_style of val_array_0     : signal is "distributed";
@@ -81,10 +77,6 @@ architecture rtl of chip_ram_cache3 is
 
     -- Avoid duplicated folded ADDR15 nets in Vivado's dedicated RAM cascades.
     attribute cascade_height : integer;
-    attribute cascade_height of cache_data_lo_0 : signal is 1;
-    attribute cascade_height of cache_data_hi_0 : signal is 1;
-    attribute cascade_height of cache_data_lo_1 : signal is 1;
-    attribute cascade_height of cache_data_hi_1 : signal is 1;
 
     alias req_tag    : std_logic_vector(TAG_W-1 downto 0) is
         chip_addr(WORD_ADDR_W-1 downto WORD_ADDR_W-TAG_W);
@@ -96,12 +88,13 @@ architecture rtl of chip_ram_cache3 is
     signal idx_int       : integer range 0 to NUM_SETS-1;
     signal offset_int    : integer range 0 to LINE_SIZE-1;
     signal flat_index    : integer range 0 to WAY_DEPTH-1;
-    signal cache_q_lo_0  : std_logic_vector(7 downto 0) := (others => '0');
-    signal cache_q_hi_0  : std_logic_vector(7 downto 0) := (others => '0');
-    signal cache_q_lo_1  : std_logic_vector(7 downto 0) := (others => '0');
-    signal cache_q_hi_1  : std_logic_vector(7 downto 0) := (others => '0');
+    signal cache_q_lo_0  : bank_data_t := (others => (others => '0'));
+    signal cache_q_hi_0  : bank_data_t := (others => (others => '0'));
+    signal cache_q_lo_1  : bank_data_t := (others => (others => '0'));
+    signal cache_q_hi_1  : bank_data_t := (others => (others => '0'));
     signal cache_q_addr  : std_logic_vector(WORD_ADDR_W-1 downto 0) := (others => '0');
     signal cache_q_valid : std_logic := '0';
+    signal cache_q_wide_valid : std_logic := '0';
     signal hit_way_0     : std_logic;
     signal hit_way_1     : std_logic;
     signal hit_comb      : std_logic;
@@ -134,6 +127,8 @@ begin
     assert INDEX_W >= 2
         report "chip_ram_cache3 requires INDEX_W >= 2 for two-way associativity"
         severity failure;
+    assert LINE_OFFSET_W >= 2
+        report "chip_ram_cache3 requires at least four words per line" severity failure;
 
     -- Spread power-of-two DMA strides without discarding any tag bits.
     p_set_index : process(req_idx, req_tag)
@@ -173,34 +168,57 @@ begin
         end if;
     end process;
 
-    -- Registered read and a single write port per byte bank infer block RAM.
+    -- Four word banks allow a synchronous read of an aligned four-word group.
+    banks : for b in 0 to 3 generate
+        signal cache_data_lo_0, cache_data_hi_0 : cache_mem_t;
+        signal cache_data_lo_1, cache_data_hi_1 : cache_mem_t;
+        attribute ram_style of cache_data_lo_0 : signal is "block";
+        attribute ram_style of cache_data_hi_0 : signal is "block";
+        attribute ram_style of cache_data_lo_1 : signal is "block";
+        attribute ram_style of cache_data_hi_1 : signal is "block";
+        attribute cascade_height of cache_data_lo_0 : signal is 1;
+        attribute cascade_height of cache_data_hi_0 : signal is 1;
+        attribute cascade_height of cache_data_lo_1 : signal is 1;
+        attribute cascade_height of cache_data_hi_1 : signal is 1;
+    begin
+        process(clk)
+        begin
+            if rising_edge(clk) then
+                cache_q_lo_0(b) <= cache_data_lo_0(flat_index / 4);
+                cache_q_hi_0(b) <= cache_data_hi_0(flat_index / 4);
+                cache_q_lo_1(b) <= cache_data_lo_1(flat_index / 4);
+                cache_q_hi_1(b) <= cache_data_hi_1(flat_index / 4);
+                if cache_wr_addr mod 4 = b then
+                    if cache_wr_way = '0' then
+                        if cache_wr_en(0) = '1' then
+                            cache_data_lo_0(cache_wr_addr / 4) <= cache_wr_data(7 downto 0);
+                        end if;
+                        if cache_wr_en(1) = '1' then
+                            cache_data_hi_0(cache_wr_addr / 4) <= cache_wr_data(15 downto 8);
+                        end if;
+                    else
+                        if cache_wr_en(0) = '1' then
+                            cache_data_lo_1(cache_wr_addr / 4) <= cache_wr_data(7 downto 0);
+                        end if;
+                        if cache_wr_en(1) = '1' then
+                            cache_data_hi_1(cache_wr_addr / 4) <= cache_wr_data(15 downto 8);
+                        end if;
+                    end if;
+                end if;
+            end if;
+        end process;
+    end generate;
     process(clk)
     begin
         if rising_edge(clk) then
-            cache_q_lo_0 <= cache_data_lo_0(flat_index);
-            cache_q_hi_0 <= cache_data_hi_0(flat_index);
-            cache_q_lo_1 <= cache_data_lo_1(flat_index);
-            cache_q_hi_1 <= cache_data_hi_1(flat_index);
             cache_q_addr <= chip_addr;
             cache_q_valid <= '1';
-
-            if cache_wr_way = '0' then
-                if cache_wr_en(0) = '1' then
-                    cache_data_lo_0(cache_wr_addr) <= cache_wr_data(7 downto 0);
-                end if;
-                if cache_wr_en(1) = '1' then
-                    cache_data_hi_0(cache_wr_addr) <= cache_wr_data(15 downto 8);
-                end if;
-            else
-                if cache_wr_en(0) = '1' then
-                    cache_data_lo_1(cache_wr_addr) <= cache_wr_data(7 downto 0);
-                end if;
-                if cache_wr_en(1) = '1' then
-                    cache_data_hi_1(cache_wr_addr) <= cache_wr_data(15 downto 8);
-                end if;
-            end if;
+            cache_q_wide_valid <= '1';
             if cache_wr_en /= "00" and cache_wr_addr = flat_index then
                 cache_q_valid <= '0';
+            end if;
+            if cache_wr_en /= "00" and cache_wr_addr / 4 = flat_index / 4 then
+                cache_q_wide_valid <= '0';
             end if;
         end if;
     end process;
@@ -222,14 +240,43 @@ begin
                                chip_we = "00" else '0';
     normal_hit <= hit_ready when state = ST_IDLE and chip_req = '1' and chip_rd = '1'
                   else under_fill_hit;
-    hit_data <= cache_q_hi_1 & cache_q_lo_1 when hit_way = '1'
-                else cache_q_hi_0 & cache_q_lo_0;
+    hit_data <= cache_q_hi_1(flat_index mod 4) & cache_q_lo_1(flat_index mod 4) when hit_way = '1'
+                else cache_q_hi_0(flat_index mod 4) & cache_q_lo_0(flat_index mod 4);
     chip_hit <= '1' when state = ST_HIT_RESPONSE and chip_rd = '1' else normal_hit;
 
-    chip_dout <= cache_q_hi_1 & cache_q_lo_1 when fill_ready = '1' and miss_way = '1'
-                  else cache_q_hi_0 & cache_q_lo_0 when fill_ready = '1'
+    chip_dout <= cache_q_hi_1(flat_index mod 4) & cache_q_lo_1(flat_index mod 4) when fill_ready = '1' and miss_way = '1'
+                  else cache_q_hi_0(flat_index mod 4) & cache_q_lo_0(flat_index mod 4) when fill_ready = '1'
                   else hit_data when state = ST_HIT_RESPONSE or normal_hit = '1'
                  else fetch_dout;
+
+    process(all)
+        variable slot, last_offset : integer;
+        variable word_data : std_logic_vector(15 downto 0);
+    begin
+        for n in 0 to 3 loop
+            slot := (flat_index + n) mod 4;
+            if (fill_ready = '1' and miss_way = '1') or
+               (fill_ready = '0' and hit_way = '1') then
+                word_data := cache_q_hi_1(slot) & cache_q_lo_1(slot);
+            else
+                word_data := cache_q_hi_0(slot) & cache_q_lo_0(slot);
+            end if;
+            chip_dout4(63 - n*16 downto 48 - n*16) <= word_data;
+        end loop;
+        last_offset := (offset_int / 4) * 4 + 3;
+        if chip_wide_count = "01" and offset_int mod 4 /= 3 then
+            last_offset := offset_int + 1;
+        end if;
+        chip_wide_valid <= '0';
+        if chip_req = '1' and chip_rd = '1' and chip_we = "00" and
+           chip_wide_count /= "00" and cache_bypass = '0' and cache_q_wide_valid = '1' then
+            if normal_hit = '1' or
+               (state = ST_HIT_RESPONSE and hit_ready = '1') or
+               (fill_ready = '1' and last_offset < to_integer(recv_cnt)) then
+                chip_wide_valid <= '1';
+            end if;
+        end if;
+    end process;
 
     chip_waitrequest <= '1' when chip_we /= "00" and
                                  (mem_busy = '1' or
@@ -304,9 +351,9 @@ begin
 
                         elsif cache_bypass = '0' and chip_req = '1' and chip_rd = '1' and hit_ready = '1' then
                             if hit_way = '1' then
-                                fetch_dout <= cache_q_hi_1 & cache_q_lo_1;
+                                fetch_dout <= cache_q_hi_1(flat_index mod 4) & cache_q_lo_1(flat_index mod 4);
                             else
-                                fetch_dout <= cache_q_hi_0 & cache_q_lo_0;
+                                fetch_dout <= cache_q_hi_0(flat_index mod 4) & cache_q_lo_0(flat_index mod 4);
                             end if;
                             lru_array(idx_int) <= not hit_way;
 
@@ -332,9 +379,9 @@ begin
 
                     when ST_HIT_RESPONSE =>
                         if hit_way = '1' then
-                            fetch_dout <= cache_q_hi_1 & cache_q_lo_1;
+                            fetch_dout <= cache_q_hi_1(flat_index mod 4) & cache_q_lo_1(flat_index mod 4);
                         else
-                            fetch_dout <= cache_q_hi_0 & cache_q_lo_0;
+                            fetch_dout <= cache_q_hi_0(flat_index mod 4) & cache_q_lo_0(flat_index mod 4);
                         end if;
                         state <= ST_IDLE;
 

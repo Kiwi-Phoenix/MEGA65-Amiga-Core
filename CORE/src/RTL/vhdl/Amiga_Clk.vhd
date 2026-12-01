@@ -9,9 +9,8 @@
 -- New: ram_waitrequest_i / ram_valid_i let a variable-latency RAM controller
 -- (HyperRAM, XPM test model, etc.) freeze ALL of the above signals together,
 -- atomically, for as long as a read is outstanding. They are generated from
--- the same counter/registers here rather than gated individually downstream,
--- so the whole chipset (Agnus/Denise/Paula/CIA) and, via c1/c3, the CPU
--- phases in Amiga_M65.vhd stay perfectly in lock-step while frozen.
+-- the same counter/registers here rather than gated individually downstream.
+-- The CPU and Denise also receive hold_o for their master-clock pipelines.
 --
 -- Both new inputs default to "never stall" so existing instantiations that
 -- don't yet drive them keep behaving exactly as before.

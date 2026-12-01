@@ -42,9 +42,11 @@ entity amiga_ram_xpm is
         main_ram_we_n           : in std_logic;
         main_ram_rd             : in std_logic;
         main_ram_dma            : in std_logic;
+        main_ram_fetch_words    : in std_logic_vector(1 downto 0) := "00";
         main_ram_bhe_n          : in std_logic;
         main_ram_ble_n          : in std_logic;
         main_ram_rddata         : out std_logic_vector(15 downto 0);
+        main_ram_chip48         : out std_logic_vector(47 downto 0);
         amiga_chip_scrub_addr   : in std_logic_vector(17 downto 0);
         amiga_chip_scrub        : in std_logic;
         ram_waitrequest_o       : out std_logic;
@@ -86,6 +88,18 @@ architecture rtl of amiga_ram_xpm is
     signal ram_addr             : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
     signal ram_we               : std_logic_vector(1 downto 0);
     signal cache_dout, mem_dout : std_logic_vector(15 downto 0);
+    signal cache_dout4 : std_logic_vector(63 downto 0);
+    signal cache_wide_valid : std_logic;
+    signal cache_extra : std_logic_vector(47 downto 0);
+    signal cache_addr           : std_logic_vector(C_WORD_ADDR_W-1 downto 0);
+    signal cache_req, cache_rd  : std_logic;
+    type wide_state_t is (W_IDLE, W_READ, W_DONE);
+    signal wide_state          : wide_state_t := W_IDLE;
+    signal wide_request, wide_match, wide_ready : std_logic;
+    signal wide_addr           : std_logic_vector(C_WORD_ADDR_W-1 downto 0) := (others => '0');
+    signal wide_count, wide_index : unsigned(1 downto 0) := (others => '0');
+    signal wide_first          : std_logic_vector(15 downto 0) := (others => '0');
+    signal wide_work, wide_data : std_logic_vector(47 downto 0) := (others => '0');
     signal cache_waitrequest, cache_valid    : std_logic;
     signal cache_mem_rd, mem_valid, mem_busy : std_logic;
     signal cache_mem_we, mem_we              : std_logic_vector(1 downto 0);
@@ -169,10 +183,86 @@ begin
             end if;
         end if;
     end process;
-    main_ram_rddata <= kick_dout_a when rd_rom = '1' else cache_dout;
+    -- SDRAM burst length four wraps within its aligned four-word group.
+    -- Cached reads use four parallel word banks; bypass reads gather serially.
+    wide_request <= '1' when ram_sel = '1' and slow_sel = '0' and
+                             main_ram_rd = '1' and main_ram_we_n = '1' and main_ram_dma = '1' and
+                             main_ram_fetch_words /= "00" and amiga_reset = '0' and scrub_active = '0'
+                    else '0';
+    wide_match <= '1' when wide_state /= W_IDLE and wide_addr = ram_addr and
+                           wide_count = unsigned(main_ram_fetch_words) else '0';
+    cache_extra <= cache_dout4(47 downto 32) & x"00000000" when main_ram_fetch_words = "01"
+                   else cache_dout4(47 downto 0);
+    wide_ready <= '1' when wide_state = W_DONE and wide_match = '1' else
+                  '1' when wide_state = W_IDLE and cache_wide_valid = '1' else '0';
+    cache_addr <= wide_addr(C_WORD_ADDR_W-1 downto 2) &
+                  std_logic_vector(unsigned(wide_addr(1 downto 0)) + wide_index)
+                  when wide_request = '1' and wide_match = '1' and wide_state = W_READ
+                  else ram_addr;
+    cache_req <= '0' when wide_request = '1' and wide_state = W_DONE and wide_match = '1' else
+                 ram_sel and not scrub_active and not amiga_reset;
+    cache_rd <= main_ram_rd and cache_req;
+    process(main_clk)
+        variable next_data : std_logic_vector(47 downto 0);
+    begin
+        if rising_edge(main_clk) then
+            if amiga_reset = '1' then
+                wide_state <= W_IDLE;
+                wide_index <= (others => '0');
+                wide_first <= (others => '0');
+                wide_work <= (others => '0');
+                wide_data <= (others => '0');
+            elsif wide_request = '0' then
+                wide_state <= W_IDLE;
+            elsif wide_state = W_IDLE and not BYPASS_CHIP_RAM_CACHE then
+                assert main_ram_fetch_words = "01" or main_ram_fetch_words = "11"
+                    report "AGA fetch must request two or four words" severity failure;
+                if cache_wide_valid = '1' then
+                    wide_addr <= ram_addr;
+                    wide_count <= unsigned(main_ram_fetch_words);
+                    wide_first <= cache_dout4(63 downto 48);
+                    wide_data <= cache_extra;
+                    wide_state <= W_DONE;
+                end if;
+            elsif wide_match = '0' then
+                assert main_ram_fetch_words = "01" or main_ram_fetch_words = "11"
+                    report "AGA fetch must request two or four words" severity failure;
+                if BYPASS_CHIP_RAM_CACHE then
+                    wide_addr <= ram_addr;
+                    wide_count <= unsigned(main_ram_fetch_words);
+                    wide_index <= (others => '0');
+                    wide_work <= (others => '0');
+                    wide_state <= W_READ;
+                else
+                    wide_state <= W_IDLE;
+                end if;
+            elsif wide_state = W_READ and cache_valid = '1' and cache_waitrequest = '0' then
+                next_data := wide_work;
+                if wide_index = 0 then
+                    wide_first <= cache_dout;
+                else
+                    next_data(63 - 16 * to_integer(wide_index) downto
+                              48 - 16 * to_integer(wide_index)) := cache_dout;
+                end if;
+                wide_work <= next_data;
+                if wide_index = wide_count then
+                    wide_data <= next_data;
+                    wide_state <= W_DONE;
+                else
+                    wide_index <= wide_index + 1;
+                end if;
+            end if;
+        end if;
+    end process;
+    main_ram_chip48 <= cache_extra when wide_request = '1' and wide_state = W_IDLE and wide_ready = '1' else wide_data;
+    main_ram_rddata <= kick_dout_a when rd_rom = '1' else
+                       cache_dout4(63 downto 48) when wide_request = '1' and wide_state = W_IDLE and wide_ready = '1' else
+                       wide_first when wide_request = '1' else cache_dout;
     ram_waitrequest_o <= '1' when ram_sel = '1' and scrub_active = '1' else
+                         not wide_ready when wide_request = '1' else
                          cache_waitrequest when ram_sel = '1' else '0';
     ram_valid_o <= '0' when ram_sel = '1' and scrub_active = '1' else
+                   wide_ready when wide_request = '1' else
                    cache_valid when ram_sel = '1' else '1';
 
     scrub_active <= '1' when scrub_pending /= "00" else '0';
@@ -220,13 +310,16 @@ begin
              clk                => main_clk
             ,reset              => amiga_reset
             ,cache_bypass       => '1' when BYPASS_CHIP_RAM_CACHE else '0'
-            ,chip_req           => ram_sel and not scrub_active and not amiga_reset
-            ,chip_addr          => ram_addr
-            ,chip_rd            => main_ram_rd and ram_sel and not scrub_active and not amiga_reset
+            ,chip_req           => cache_req
+            ,chip_addr          => cache_addr
+            ,chip_rd            => cache_rd
             ,chip_we            => ram_we
             ,chip_din           => main_ram_wrdata
             ,chip_dma           => main_ram_dma
             ,chip_dout          => cache_dout
+            ,chip_dout4         => cache_dout4
+            ,chip_wide_count    => main_ram_fetch_words
+            ,chip_wide_valid    => cache_wide_valid
             ,chip_hit           => open
             ,chip_waitrequest   => cache_waitrequest
             ,chip_valid         => cache_valid

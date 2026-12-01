@@ -7,6 +7,7 @@
 module denise_colortable
 (
   input  wire           clk,              // 28MHz clock
+  input  wire           hold,
   input  wire           clk7_en,          // 7MHz clock enable
   input  wire [  9-1:1] reg_address_in,   // register adress inputs
   input  wire [ 12-1:0] data_in,          // bus data in
@@ -39,7 +40,7 @@ reg           ehb_sel;
 denise_colortable_ram_mf clut
 (
   .clock      (clk    ),
-  .enable     (1'b1   ),
+  .enable     (~hold  ),
   .wraddress  (wr_adr ),
   .wren       (wr_en  ),
   .byteena_a  (wr_bs  ),
@@ -49,7 +50,7 @@ denise_colortable_ram_mf clut
 );
 
 // register half-brite bit
-always @ (posedge clk) begin
+always @ (posedge clk) if (!hold) begin
   ehb_sel <= #1 select_xored[5];
 end
 

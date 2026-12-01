@@ -26,6 +26,7 @@
 module denise_bitplanes
 (
   input   clk,             // system bus clock
+  input   hold,
   input   clk7_en,
   input   reset,
   input   c1,            // 35ns clock enable signals (for synchronization with clk)
@@ -89,21 +90,10 @@ always @(hpos)
     2'b11 : extra_delay_f0 = 8'b00_0100_00;
   endcase
 
-always @(hpos)
-  case (hpos[4:3])
-    2'b00 : extra_delay_f12 = 8'b00_0000_00;
-    2'b01 : extra_delay_f12 = 8'b01_1000_00;
-    2'b10 : extra_delay_f12 = 8'b01_0000_00;
-    2'b11 : extra_delay_f12 = 8'b00_1000_00;
-  endcase
-
-always @(hpos)
-  case (hpos[5:4])
-    2'b00 : extra_delay_f3 = 8'b00_0000_00;
-    2'b01 : extra_delay_f3 = 8'b11_0000_00;
-    2'b10 : extra_delay_f3 = 8'b10_0000_00;
-    2'b11 : extra_delay_f3 = 8'b01_0000_00;
-  endcase
+// MiSTer2MEGA65 (AExp Amiga 500 port), December 2026: MiSTer f3ab2c1
+// aligns wide-fetch scrolling to the full horizontal position.
+always @(hpos) extra_delay_f12 = {1'b0, 3'd0 - hpos[4:2], 4'b0000};
+always @(hpos) extra_delay_f3 = {4'd0 - hpos[5:2], 4'b0000};
 
 always @ (posedge clk) begin
   if (clk7_en) begin
@@ -264,6 +254,7 @@ always @(posedge clk) if (clk7_en) load <= reg_address_in[8:1] == BPL1DAT[8:1];
 denise_bitplane_shifter bplshft1
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -281,6 +272,7 @@ denise_bitplane_shifter bplshft1
 denise_bitplane_shifter bplshft2
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -297,6 +289,7 @@ denise_bitplane_shifter bplshft2
 denise_bitplane_shifter bplshft3
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -313,6 +306,7 @@ denise_bitplane_shifter bplshft3
 denise_bitplane_shifter bplshft4
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -329,6 +323,7 @@ denise_bitplane_shifter bplshft4
 denise_bitplane_shifter bplshft5
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -345,6 +340,7 @@ denise_bitplane_shifter bplshft5
 denise_bitplane_shifter bplshft6
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -361,6 +357,7 @@ denise_bitplane_shifter bplshft6
 denise_bitplane_shifter bplshft7
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),
@@ -377,6 +374,7 @@ denise_bitplane_shifter bplshft7
 denise_bitplane_shifter bplshft8
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .c1(c1),
   .c3(c3),

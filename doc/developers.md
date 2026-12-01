@@ -174,6 +174,55 @@ older `aexp-*.cfg` forward under the new name even when the two have the
 same size: a file you have already used holds your saved selections, and
 they override the defaults the new build ships with.
 
+### Amiga-Core AGA memory fetches
+
+The AGA memory path in Amiga-Core uses the same Chip RAM cache and backend
+selection as normal reads. `minimig_m65A.vhd` tracks the custom-bus `FMODE`
+writes and requests extra words only for AGA bitplane and sprite-data DMA.
+Fetch modes 1 and 2 read two words; mode 3 reads four. CPU, OCS/ECS,
+16-bit DMA, Slow RAM and Kickstart accesses keep their normal read path.
+
+`chip_ram_cache3.vhd` reads the four words of an aligned group in parallel
+through four block-RAM banks; a partially filled line is usable only once
+every requested word has arrived. When bypassed, `amiga_ram_xpm.vhd` gathers
+the words serially. Both paths preserve byte-write coherence with HyperRAM
+and SDRAM. Addresses wrap within the aligned four-word group, matching the
+Minimig SDRAM burst.
+The first word returns on the normal 16-bit bus; the remaining words reach
+Denise through `chip48`, with the next word in bits 47..32. The bus stays
+held until the complete fetch is ready. `chip48` remains stable after the
+bus handoff so Denise can latch it on its subsequent phase. Warm cache hits
+avoid the serial gather delay. Cache misses and bypass reads still hold the
+chipset and lengthen the raster line; the cache does not guarantee fixed
+video timing.
+
+Denise receives the same RAM hold as the CPU bridge. Its bitplane and sprite
+shifters, fine-position pipelines, palette reads and HAM/output alignment
+registers pause with the chipset phases, so pixels do not advance during a
+memory wait.
+
+On Windows, run `CORE\src\tests\run_hyperram_tests.ps1 -IncludeSdram` for
+cached/bypassed wide-read ordering, burst wrap, byte writes, reset and bus-phase
+checks on both backends. `CORE\src\tests\run_minimig_cia_clock_test.ps1`
+also checks all bitplane/sprite `FMODE` combinations, DMA ownership,
+OCS/ECS exclusion, reset, the actual Denise bitplane packing, and RGB and
+sprite sequences through controlled RAM holds. These simulations do not
+replace a routed build or AGA hardware testing.
+
+### Denise and blitter timing
+
+The Denise wide-fetch scroll alignment follows MiSTer commit `f3ab2c1`.
+Sprite fine positioning and pixel-width timing follow `16227ac` and
+`4ab0d5f`. Agnus gives the final AGA blitter write priority over blitter
+slowdown (`6e84afe`); priority blits hold CPU writes to blitter registers
+until the active blit is finished (`8813609`). The latter signal passes
+through the Agnus and CPU bridge wrappers in `minimig_m65A.vhd`.
+
+`CORE\src\tests\run_minimig_cia_clock_test.ps1` exercises these paths,
+including OCS/ECS controls, DMA priority and the mixed-language blitter
+connection. `CORE\src\tests\run_cpu_tests.ps1` checks CPU boot and bus
+behavior with the bridge.
+
 ### Packaging a release
 
 `make_release.py` in the repository root packages a release: it copies the

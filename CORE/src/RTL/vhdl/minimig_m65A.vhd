@@ -64,6 +64,7 @@
             ram_oe_n            : out std_logic;                                        -- output enable, active low    
             ram_rd              : out std_logic;                                        -- RAM bus read signal (active high)
             ram_dma             : out std_logic;                                        -- Agnus owns the RAM bus
+            ram_fetch_words     : out std_logic_vector(1 downto 0);                     -- extra DMA words: 0, 1 or 3
             chip48              : in std_logic_vector(47 downto 0);                     -- 48-bit chip RAM data bus     
 
             -- dbg_ram_mux_o       : out std_logic_vector(15 downto 0);
@@ -75,6 +76,7 @@
             rst_ext             : in std_logic;                                         -- external reset input (active high)
             rst_out             : out std_logic;                                        -- minimig reset status
             clk                 : in std_logic;                                         -- 28.375 MHz master clock
+            phase_hold          : in std_logic := '0';                                 -- RAM data phase held
             clk7_en             : in std_logic;                                         -- 7.09 MHz posedge clock enable (1=enable)
             clk7n_en            : in std_logic;                                         -- 7.09 MHz negedge clock enable (1=enable)
             c1                  : in std_logic;                                         -- quadrature phase 1
@@ -337,6 +339,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         -- System Reset and Clocks
         rst_ext             : std_logic;                                         -- external reset input (active high)
         clk                 : std_logic;                                         -- 28.375 MHz master clock
+        phase_hold          : std_logic;
         clk7_en             : std_logic;                                         -- 7.09 MHz posedge clock enable (1=enable)
         clk7n_en            : std_logic;                                         -- 7.09 MHz negedge clock enable (1=enable)
         c1                  : std_logic;                                         -- quadrature phase 1
@@ -410,6 +413,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ram_oe_n            : std_logic;                                        -- output enable, active low    
         ram_rd              : std_logic;                                        -- RAM bus read signal (active high)
         ram_dma             : std_logic;                                        -- Agnus owns the RAM bus
+        ram_fetch_words     : std_logic_vector(1 downto 0);
         -- System
         rst_out             : std_logic;                                        -- minimig reset status
         -- RS232 Pins
@@ -603,6 +607,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             harddis             : std_logic;                                        -- hard disk 
             varbeamen           : std_logic;                                        
             int3                : std_logic;                                        -- blitter finished interrupt (to Paula)
+            blit_nasty          : std_logic;
     end record;
 
     -- Record type for Paula output signals. This is used to group all Paula output signals into a single record for easier handling and passing to submodules.
@@ -806,6 +811,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
     signal sysctrl     : system_control_out_type;
     signal floppy      : floppy_out_type;
     signal toccata     : toccata_out_type;
+    signal fetch_fmode : std_logic_vector(3 downto 0) := (others => '0');
 
     begin
     -- Map the entity ports to the input and output records for easier handling in the architecture.
@@ -825,6 +831,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         -- System Reset and Clocks
         ip.rst_ext             <= rst_ext;
         ip.clk                 <= clk;
+        ip.phase_hold          <= phase_hold;
         ip.clk7_en             <= clk7_en;
         ip.clk7n_en            <= clk7n_en;
         ip.c1                  <= c1;
@@ -891,6 +898,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
         ram_oe_n            <= op.ram_oe_n;
         ram_rd              <= op.ram_rd;
         ram_dma             <= op.ram_dma;
+        ram_fetch_words     <= op.ram_fetch_words;
         -- dbg_ram_mux_o       <= ram_bridge.data_out;
         -- dbg_custom_mux_o    <= int.custom_data_out;
         -- dbg_gary_mux_o      <= gary.data_out;
@@ -968,6 +976,38 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
     op.ram_oe_n        <= ram_bridge.oe;
     op.ram_rd          <= gary.ram_rd and not ram_bridge.oe;
     op.ram_dma         <= agnus.dbr;
+    -- FMODE belongs to the custom bus, including Copper writes.
+    process(ip.clk)
+    begin
+        if rising_edge(ip.clk) then
+            if ip.clk7_en = '1' then
+                if int.reset = '1' then
+                    fetch_fmode <= (others => '0');
+                elsif int.aga = '1' and agnus.reg_address_out = x"FE" then
+                    fetch_fmode <= gary.custom_data_in(3 downto 0);
+                end if;
+            end if;
+        end if;
+    end process;
+
+    process(all)
+        variable mode : std_logic_vector(1 downto 0);
+    begin
+        mode := "00";
+        if int.aga = '1' and agnus.dbr = '1' then
+            if agnus.reg_address_out(8 downto 4) = "10001" then
+                mode := fetch_fmode(1 downto 0);  -- BPL1DAT..BPL8DAT
+            elsif agnus.reg_address_out(8 downto 6) = "101" and
+                  agnus.reg_address_out(2) = '1' then
+                mode := fetch_fmode(3 downto 2);  -- SPRxDATA / SPRxDATB
+            end if;
+        end if;
+        case mode is
+            when "00" => op.ram_fetch_words <= "00";
+            when "11" => op.ram_fetch_words <= "11";
+            when others => op.ram_fetch_words <= "01";
+        end case;
+    end process;
     op.txd             <= paula.txd;
     op.kbd_ack         <= ciaa.kbd_ack;
     op.aud_mix         <= userio.aud_mix;
@@ -1230,6 +1270,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,harddis         => agnus.harddis
             ,varbeamen       => agnus.varbeamen
             ,int3            => agnus.int3
+            ,blit_nasty      => agnus.blit_nasty
             ,audio_dmal      => paula.audio_dmal
             ,audio_dmas      => paula.audio_dmas
             ,disk_dmal       => paula.disk_dmal
@@ -1323,6 +1364,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
     DENISE_inst : entity work.denise
         port map (
              clk             => ip.clk
+            ,hold            => ip.phase_hold
             ,clk7_en         => ip.clk7_en
             ,c1              => ip.c1
             ,c3              => ip.c3   
@@ -1490,6 +1532,7 @@ attribute DONT_TOUCH of RTC_inst            : label is c_dont_touch(DEBUG);
             ,xbs             => gary.xbs
             ,nrdy            => int.nrdy     
             ,bls             => bridge.bls
+            ,blit_nasty      => agnus.blit_nasty
             ,memory_config   => userio.memory_config(3 downto 0)
             ,as              => ip.cpu_as_n
             ,lds             => ip.cpu_lds_n

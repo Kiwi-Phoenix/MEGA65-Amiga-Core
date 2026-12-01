@@ -90,6 +90,8 @@ module agnus_blitter
 	output	reg zero,					// blitter zero status
 	output	reg busy,					// blitter busy status
 	output	int3,						// blitter finish interrupt request
+	output	flush,
+	output	active,
 	input 	[15:0] data_in,	    		// bus data in
 	output	[15:0] data_out,			// bus data out
 	input 	[8:1] reg_address_in,		// register address inputs
@@ -549,6 +551,10 @@ always @(posedge clk)
 
 // blitter finish interrupt request
 assign int3 = done;
+// MiSTer2MEGA65 (AExp Amiga 500 port), December 2026: MiSTer 6e84afe.
+assign flush = blt_state == BLT_E || blt_state == BLT_F;
+// MiSTer 8813609: include the start and final pipeline cycles in priority.
+assign active = (busy | |blt_state) & (blt_state != BLT_FROZEN);
 
 // FSM start control (one bus clock cycle delay for cycle exact compatibility)
 always @(posedge clk)

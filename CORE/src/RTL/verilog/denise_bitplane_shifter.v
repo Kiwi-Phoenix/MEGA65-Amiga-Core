@@ -27,6 +27,7 @@
 module denise_bitplane_shifter
 (
   input  wire           clk,      // 35ns pixel clock
+  input  wire           hold,
   input  wire           clk7_en,  // 7MHz clock enable
   input  wire           c1,       // clock phase signals
   input  wire           c3,       // clock phase signals
@@ -80,8 +81,9 @@ always @ (*) begin
 end
 
 
+// The RAM hold also freezes the master-clock pixel pipeline.
 // main shifter
-always @ (posedge clk) begin
+always @ (posedge clk) if (!hold) begin
   if (load && !c1 && !c3) begin
     // load new data into shifter
     shifter[63:0] <= data_in[63:0];
@@ -93,7 +95,7 @@ end
 
 
 // main scroller
-always @ (posedge clk) begin
+always @ (posedge clk) if (!hold) begin
   if (shift) begin
     // shift scroller data
     scroller[63:0] <= {scroller[62:0],shifter[63]};
@@ -118,7 +120,7 @@ end
 
 
 // superhires scroller
-always @ (posedge clk) begin
+always @ (posedge clk) if (!hold) begin
   sh_scroller[7:0] <= {sh_scroller[6:0], scroller_out};
 end
 

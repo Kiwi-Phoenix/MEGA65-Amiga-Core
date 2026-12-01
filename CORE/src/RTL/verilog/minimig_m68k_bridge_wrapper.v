@@ -19,6 +19,7 @@ module minimig_m68k_bridge_wrapper (
 	,input	             xbs                // cross bridge access (active dbr holds off CPU access)
 	,input               nrdy               // target device is not ready
 	,output              bls                // blitter slowdown, tells the blitter that CPU wants the bus
+	,input               blit_nasty
 	,input	             cck                // colour clock enable, active when dma can access the memory bus
 	,input  [3:0]        memory_config      // system memory config
 	,input	             as                 // m68k address strobe
@@ -65,6 +66,7 @@ minimig_m68k_bridge m68k_bridge
 	,.xbs                   (xbs)
 	,.nrdy                  (nrdy)
 	,.bls                   (bls)
+	,.blit_nasty            (blit_nasty)
 	,.memory_config         (memory_config)
 	,._as                   (as)
 	,._lds                  (lds)

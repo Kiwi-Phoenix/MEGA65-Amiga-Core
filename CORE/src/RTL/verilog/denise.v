@@ -30,6 +30,7 @@
 
 module denise (
   input  wire           clk,            // 28MHz clock
+  input  wire           hold,
   input  wire           clk7_en,        // 7MHz clock enable
   input  wire           c1 ,            // 35ns clock enable signals (for synchronization with clk)
   input  wire           c3,
@@ -330,6 +331,7 @@ always @(posedge clk)
 denise_bitplanes bplm0
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .reset(reset),
   .c1(c1),
@@ -377,6 +379,7 @@ assign spres_d = (spres == 2'b00) ? shres ? 2'b10 : 2'b01 : spres;
 denise_sprites sprm0
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .reset(reset),
   .c1(c1),
@@ -413,6 +416,7 @@ assign ehb_en = !killehb && !a1k && !ham && !dpf && (l_bpu == 4'd6);
 denise_colortable clut0
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .reg_address_in(reg_address_in),
   .data_in(data_in[11:0]),
@@ -432,6 +436,7 @@ wire ham_sel = ham;// && ((l_bpu == 4'd6) || (l_bpu == 4'd8));
 denise_hamgenerator ham0
 (
   .clk(clk),
+  .hold(hold),
   .clk7_en(clk7_en),
   .reg_address_in(reg_address_in),
   .data_in(data_in[11:0]),
@@ -473,7 +478,7 @@ end
 reg window_del;
 reg sprsel_del;
 
-always @(posedge clk) begin
+always @(posedge clk) if (!hold) begin
   window_del <= window_ena;
   sprsel_del <= sprsel;
 end
