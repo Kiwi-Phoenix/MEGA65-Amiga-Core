@@ -285,6 +285,8 @@ set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/sdram/sdram.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/sdram/axi_fifo_small.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/sdram_pkg.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/minimig_m65a.vhd"] \
+	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/chip_ram_cache3.vhd"] \
 
 ]
 add_files -norecurse -fileset $obj $files
@@ -296,10 +298,8 @@ foreach f $files {
 
 set files [list \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Amiga_m65.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/minimig_m65a.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/amiga_clk.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Compute_ram_cs.vhd"] \
-	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/chip_ram_cache3.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/Amiga_ROM.vhd"] \
 	[file normalize "${origin_dir}/CORE/src/RTL/vhdl/ramctrl_hyperram.vhd"] \
 ]
