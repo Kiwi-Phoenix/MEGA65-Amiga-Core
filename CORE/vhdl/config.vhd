@@ -1205,7 +1205,7 @@ menuline( 65, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submen
       if BOARD_REVISION = "MEGA_R3" then
          menuline(162, ""                  , OPTM_G_TEXT);   
       else 
-      menuline(162, " SDRAM"                  , OPTM_G_RAMPIPE);
+         menuline(162, " SDRAM"                  , OPTM_G_RAMPIPE);
       end if;
       menuline(163, ""                        , OPTM_G_LINE);
    menuline(164, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- RAM Pipeline Close 12
@@ -1236,10 +1236,18 @@ menuline( 65, " Preferences"            , OPTM_G_SUBMENU); -- Preferences submen
    menuline(189, " SLOW RAM : %s"        , OPTM_G_SUBMENU); --16
       menuline(190, " SLOW RAM"             , OPTM_G_HEADLINE);
       menuline(191, ""                      , OPTM_G_LINE);
-      menuline(192, " 0.0 MB"               , OPTM_G_MEMSLOW + OPTM_G_STDSEL + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));    -- C_MENU_RAMSLOW
-      menuline(193, " 0.5 MB"               , OPTM_G_MEMSLOW + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));                    -- C_MENU_RAMSLOW
-      menuline(194, " 1.0 MB"               , OPTM_G_MEMSLOW + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));                    -- C_MENU_RAMSLOW
-      menuline(195, " 1.5 MB"               , OPTM_G_MEMSLOW + OPTM_DEP(OPTM_G_RAMPIPE, 1)); -- C_MENU_RAMSLOW Only avail for SDRAM
+
+      if BOARD_REVISION = "MEGA_R3" then
+         menuline(192, " 0.0 MB"               , OPTM_G_MEMSLOW + OPTM_G_STDSEL );    -- C_MENU_RAMSLOW
+         menuline(193, " 0.5 MB"               , OPTM_G_MEMSLOW );                    -- C_MENU_RAMSLOW  
+         menuline(194, " 1.0 MB"               , OPTM_G_MEMSLOW );                    -- C_MENU_RAMSLOW
+         menuline(195, ""                      , OPTM_G_TEXT);
+      else
+         menuline(192, " 0.0 MB"               , OPTM_G_MEMSLOW + OPTM_G_STDSEL + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));    -- C_MENU_RAMSLOW
+         menuline(193, " 0.5 MB"               , OPTM_G_MEMSLOW + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));                    -- C_MENU_RAMSLOW  
+         menuline(194, " 1.0 MB"               , OPTM_G_MEMSLOW + OPTM_DEP2(OPTM_G_RAMPIPE, 0, 1));                    -- C_MENU_RAMSLOW
+         menuline(195, " 1.5 MB"               , OPTM_G_MEMSLOW + OPTM_DEP(OPTM_G_RAMPIPE, 1)); -- C_MENU_RAMSLOW Only avail for SDRAM
+      end if;
       menuline(196, ""                     , OPTM_G_LINE);
    menuline(197, " Back to Preferences" , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- SLOW RAM Close 16 
 menuline(198, ""                    , OPTM_G_LINE);
