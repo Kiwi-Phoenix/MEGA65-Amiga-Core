@@ -60,7 +60,7 @@ entity Amiga_M65 is
         
         fdd_ctrl             : out std_logic_vector(7 downto 0);   
         fdd_motor_on         : out std_logic_vector(3 downto 0);
-        fdd_phys_mask        : out std_logic_vector(3 downto 0);
+        fdd_phys_mask        : in std_logic_vector(3 downto 0);
         fdd_phys_change_n    : in std_logic;
         fdd_phys_wprot_n     : in std_logic;
         fdd_phys_track0_n    : in std_logic;
@@ -199,6 +199,7 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
         chip_avm_readdatavalid  : std_logic;
         chip_avm_waitrequest    : std_logic;
 
+        fdd_phys_mask        : std_logic_vector(3 downto 0);
         fdd_phys_change_n    : std_logic;
         fdd_phys_wprot_n     : std_logic;
         fdd_phys_track0_n    : std_logic;
@@ -256,7 +257,6 @@ attribute DONT_TOUCH of FastChip        : label is c_dont_touch(DEBUG);
 
         fdd_ctrl             : std_logic_vector(7 downto 0);   
         fdd_motor_on         : std_logic_vector(3 downto 0);
-        fdd_phys_mask        : std_logic_vector(3 downto 0);
         fdd_dsig             : std_logic_vector(15 downto 0);
         fdd_datt             : std_logic_vector(7 downto 0);
         fdd_dc64             : std_logic_vector(15 downto 0);
@@ -493,6 +493,7 @@ begin
   ip.chip_avm_readdatavalid <= chip_avm_readdatavalid;
   ip.chip_avm_waitrequest   <= chip_avm_waitrequest;
 
+  ip.fdd_phys_mask        <= fdd_phys_mask;
   ip.fdd_phys_change_n    <= fdd_phys_change_n;
   ip.fdd_phys_wprot_n     <= fdd_phys_wprot_n;
   ip.fdd_phys_track0_n    <= fdd_phys_track0_n;
@@ -547,7 +548,6 @@ begin
 
   fdd_ctrl          <= op.fdd_ctrl;
   fdd_motor_on      <= op.fdd_motor_on;
-  fdd_phys_mask     <= op.fdd_phys_mask;
   fdd_dsig          <= op.fdd_dsig;
   fdd_datt          <= op.fdd_datt;
   fdd_dc64          <= op.fdd_dc64;
@@ -893,7 +893,7 @@ minimig : entity work.minimig_m65A
           
          ,fdd_ctrl              => op.fdd_ctrl           
          ,fdd_motor_on          => op.fdd_motor_on       
-         ,fdd_phys_mask         => op.fdd_phys_mask      
+         ,fdd_phys_mask         => ip.fdd_phys_mask
          ,fdd_phys_change_n     => ip.fdd_phys_change_n  
          ,fdd_phys_wprot_n      => ip.fdd_phys_wprot_n   
          ,fdd_phys_track0_n     => ip.fdd_phys_track0_n  
@@ -903,6 +903,7 @@ minimig : entity work.minimig_m65A
          ,fdd_datt              => op.fdd_datt           
          ,fdd_dc64              => op.fdd_dc64           
          ,fdd_dc256             => op.fdd_dc256          
+         ,fdd_dtap              => op.fdd_dtap
          ,fdd_dws               => op.fdd_dws  
          ,fdd_obs_word          => ip.fdd_obs_word            
          ,fdd_obs_stb           => ip.fdd_obs_stb             

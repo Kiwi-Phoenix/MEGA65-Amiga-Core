@@ -223,6 +223,12 @@ python3 tools/flux/xcopy_tail.py disk.scp mydisk reference.scp reference
 
 ## Testbenches (`CORE/sim/`)
 
+For the `Amiga_M65` wrapper, run
+`.\CORE\src\tests\run_amiga_fdd_wiring_test.ps1` in PowerShell from the
+repository root. It checks the wrapper's physical-drive mask and diagnostic
+tap connections, then simulates Paula's write-protect selection for the
+physical and simulated units using Vivado XSim.
+
 ### Static analysis
 
 `CORE/sim/run_nvc_chain.sh` analyzes the M2M packages and framework files the

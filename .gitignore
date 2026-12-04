@@ -5,6 +5,7 @@ CORE/*.sim
 CORE/.Xil
 CORE/build_*.jou
 CORE/build_*.log
+CORE/src/generated/*.*
 CORE/src/scripts/*.jou
 CORE/src/scripts/*.log
 CORE/vivado*.jou
@@ -41,7 +42,6 @@ CORE/Orig_Project/*.hw
 CORE/Orig_Project/*.ip_user_files
 CORE/Orig_Project/*.runs
 CORE/Orig_Project/*.sim
-CORE/src/generated/build_info_pkg.vhd
 M2M/rom/*.lis
 M2M/rom/*.out
 M2M/rom/*.rom
