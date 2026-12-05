@@ -1096,7 +1096,7 @@ _OPTM_FPS_L     CMP     R2, R4
 _OPTM_FPS_RET   DECRB
                 RET                
 
-; Waits until one of the five Option Menu keys is pressed
+; Waits until an Option Menu key is pressed
 ; and returns the OPTM_KEY_* code in R8
 ;
 ; since the "wait for keypress" loop would otherwise block the entire QNICE
@@ -1154,9 +1154,12 @@ _OPTM_GK_3      CMP     M2M$KEY_HELP, R8        ; Help (close menu)
                 MOVE    OPTM_KEY_CLOSE, R8
                 RBRA    _OPTMGK_RET, 1
 
-_OPTM_GK_4      CMP     M2M$KEY_RUNSTOP, R8     ; Run/Stop (one menu level up)
+                ; M2M-UPSTREAM osm-left-back: both keys go up one menu level
+_OPTM_GK_4      CMP     M2M$KEY_RUNSTOP, R8
+                RBRA    _OPTM_GK_MENUUP, Z
+                CMP     M2M$KEY_LEFT, R8
                 RBRA    _OPTMGK_LOOP, !Z        ; other key: ignore
-                MOVE    OPTM_KEY_MENUUP, R8
+_OPTM_GK_MENUUP MOVE    OPTM_KEY_MENUUP, R8
 
 _OPTMGK_RET     DECRB
                 RET
