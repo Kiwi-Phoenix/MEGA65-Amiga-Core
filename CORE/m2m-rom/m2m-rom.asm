@@ -2713,7 +2713,8 @@ RTC_LAST_MIN    .BLOCK 1                        ; last internal minute seen by
 ; MENU_HEAP_SIZE  .EQU 2880
 ; MENU_HEAP_SIZE  .EQU 3096
 ; MENU_HEAP_SIZE  .EQU 3196
-MENU_HEAP_SIZE  .EQU 3520
+; MENU_HEAP_SIZE  .EQU 3520
+MENU_HEAP_SIZE  .EQU 3700
 
 #ifndef RELEASE
 
@@ -2725,7 +2726,8 @@ MENU_HEAP_SIZE  .EQU 3520
 ; words; the stack check of the release layout is explained further below.
 ; HEAP_SIZE       .EQU 4704                       ; 7040 - 2336 = 4704
 ; HEAP_SIZE       .EQU 4480                       ; 7040 - 2560 = 4480
-HEAP_SIZE       .EQU 3520                       ; 7040 - 3520 = 3520
+; HEAP_SIZE       .EQU 3520                       ; 7040 - 3520 = 3520
+HEAP_SIZE       .EQU 3340                       ; 7040 - 3700 = 3340
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27.09k of heap for folders with many files
@@ -2733,7 +2735,7 @@ HEAP            .BLOCK 1
 
 ; HEAP_SIZE       .EQU 27744                      ; 30080 - 2336 = 27744
 ; HEAP_SIZE       .EQU 27520                      ; 30080 - 2560 = 27520
-HEAP_SIZE       .EQU 26560                      ; 30080 - 3520 = 26560
+HEAP_SIZE       .EQU 26380                      ; 30080 - 3700 = 26380
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract
