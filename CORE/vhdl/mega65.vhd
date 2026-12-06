@@ -623,9 +623,9 @@ signal hr_core_write_owner         : std_logic_vector(2 downto 0) := (others => 
 -- derived drive count. The firmware keeps these two radios consistent in
 -- OSM_SEL_POST; the HDL never has to repair an inconsistent combination, it
 -- just decodes what it is given.
-constant C_MENU_DRIVES_1      : natural := 11;
-constant C_MENU_DRIVES_2      : natural := 18;
-constant C_MENU_DRIVES_3      : natural := 26;
+constant C_MENU_DRIVES_1      : natural := 12;
+constant C_MENU_DRIVES_2      : natural := 19;
+constant C_MENU_DRIVES_3      : natural := 27;
 
 constant C_MENU_DF0_IMG       : natural := 14;
 constant C_MENU_DF0_HW        : natural := 15;
@@ -947,8 +947,8 @@ osm_key_a_o <= 69 when main_osm_control_i(C_MENU_OSMKEY_F11)   = '1' else
       variable v_phys  : std_logic;
    begin
       -- if main_osm_control_i(C_MENU_DRIVES_3) = '1' then
-      if (main_osm_control_i(C_MENU_DF2_OFF) = '0'               
-         and main_osm_control_i(C_MENU_DF1_OFF) = '0') then      
+      if (main_osm_control_i(C_MENU_DF2_OFF) = '0'
+         and main_osm_control_i(C_MENU_DF1_OFF) = '0') then
          v_count := 3;
       -- elsif main_osm_control_i(C_MENU_DRIVES_2) = '1' then
       elsif (
