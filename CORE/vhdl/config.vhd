@@ -1104,8 +1104,9 @@ menuline(  8, " Drive Settings"        , OPTM_G_SUBMENU);  --1
    menuline( 33, "Back to Drive Settings" , OPTM_G_CLOSE + OPTM_G_SUBMENU);
 menuline( 34, ""                       , OPTM_G_LINE);
 menuline( 35, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU);
+
 menuline( 36, ""                       , OPTM_G_LINE);
-menuline( 37, " Volume: %s"            , OPTM_G_SUBMENU); --5
+menuline( 37, " Volume: %s"            , OPTM_G_SUBMENU); --2
    menuline( 38, " Volume Control"        , OPTM_G_HEADLINE);
    menuline( 39, ""                       , OPTM_G_LINE);
    menuline( 40, " 100%"                  , OPTM_G_VOLUME + OPTM_G_STDSEL);          -- C_MENU_VOLUME
@@ -1130,7 +1131,7 @@ menuline( 37, " Volume: %s"            , OPTM_G_SUBMENU); --5
    menuline( 59, "   5%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME
    menuline( 60, "   0%"                  , OPTM_G_VOLUME);                          -- C_MENU_VOLUME   
    menuline( 61, ""                       , OPTM_G_LINE);      
-menuline( 62, " Back to Volume"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Volume close 5
+menuline( 62, " Back to Volume"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Volume close 2
 menuline( 63, " Mute Sound"         , OPTM_G_MUTE + OPTM_G_SINGLESEL);    -- C_MENU_MUTE
 menuline( 64, " Slow RAM (A501)"       , OPTM_G_SLOWRAM + OPTM_G_SINGLESEL + OPTM_G_STDSEL);    -- C_MENU_SLOWRAM
 menuline( 65, ""                       , OPTM_G_LINE);      
