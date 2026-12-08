@@ -10,7 +10,7 @@ rem #source /mnt/c/AMDDesignTools/2026.1/Vivado/settings64.sh -mode batch -sourc
 
 
 
-rem C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat -mode batch -source create_project.tcl -tclargs "R6"
+rem C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat -mode batch -source create_project.tcl -tclargs "R3"
 
 C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat -mode batch -source add_sources.tcl -tclargs "R6"
 
