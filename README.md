@@ -1,16 +1,7 @@
-Amiga 500 for MEGA65
-====================
+Amiga Core for MEGA65
+=====================
 
-Experience the [Commodore Amiga 500](https://en.wikipedia.org/wiki/Amiga_500)
-on your [MEGA65](https://mega65.org/)!
-
-This core turns the MEGA65 into an Amiga 500 with the original OCS chipset
-(PAL), a cycle accurate 68000 CPU, 512 KB of Chip RAM and a 512 KB memory
-expansion in the trapdoor slot (known as Slow RAM, this is what the classic
-Commodore A501 expansion did). The Amiga therefore has 1 MB of RAM in total.
-
-This is Version 1, the first official release. The core is feature complete
-and, as far as we can assess, rock solid: it runs 99.9% of all games and demos.
+This Core turns your MEGA65 into an Amiga that can be configured to different models within the Amiga Product range.  Currently excludes the A3000 and A4000 Amiga models.
 
 ![Amiga500](doc/assets/a500_ocs.jpg)
 
@@ -24,6 +15,8 @@ Credits
 * The CPU is [fx68k](https://github.com/ijor/fx68k) by Jorge Cwik, a cycle
   accurate implementation of the 68000.
 * [sy2002](http://www.sy2002.de) ported the core to the MEGA65 in 2026.
+* Kiwi - Additional porting of features and memory build.
+* AmokPjhaze101 - Quality Assurance.
 * The core uses the [MiSTer2MEGA65](https://github.com/sy2002/MiSTer2MEGA65)
   framework and [QNICE-FPGA](https://github.com/sy2002/QNICE-FPGA) for
   FAT32 support (loading the Kickstart ROM, mounting disks) and for the
@@ -32,14 +25,14 @@ Credits
 Features
 --------
 
-* Amiga 500, OCS chipset, PAL
-* Cycle accurate 68000 CPU
-* 512 KB Chip RAM plus 512 KB Slow RAM (trapdoor expansion), 1 MB in
-  total; the Slow RAM can be switched off in the menu for the few games
-  that need a chip-RAM-only A500
-* One floppy drive (`df0:`): mount standard 880 KB `*.adf` disk images
-  via the on-screen-menu, read and write
-* Kickstart 1.3
+PAL only
+CPU Options : 68000, 68020
+Chipset     : OCS, ECS, AGA
+RAM         : CHIP up to 2.0MB
+            : SLOW up to 1.5MB
+ROM         : 512KB            
+Kickstart   : Any Amiga Kickstart with a size of up to 512KB
+
 * Real Amiga mouse in port 1, joystick in port 2, exactly like on a real
   Amiga — and either device works in either port, so dual-mouse and
   two-player (two-joystick) setups work too
@@ -53,15 +46,11 @@ Features
 
 ### Kickstart ROM
 
-The core needs the Kickstart 1.3 ROM (revision 34.5, the 256 KB version
-that shipped with the Amiga 500). Put it on your SD card as
+Place the Kickstart ROM on your SD card as
 
     /amiga/kick.rom
 
-as a raw dump of exactly 256 KB (262,144 bytes) or 512 KB (524,288 bytes),
-without byte swapping. Without a readable file of one of these sizes, the
-core displays its built-in splash instead of booting Amiga software.
-Size checks do not detect a corrupt ROM of the correct length. Kickstart is copyrighted
+Without this file the core stops with an error message. Kickstart is copyrighted
 software, so it is not part of this repository or of any release; you need
 to obtain a legal copy yourself, for example from Cloanto's Amiga Forever.
 
@@ -382,7 +371,7 @@ via JTAG). Then:
 1. Use a FAT32 formatted SD card with a maximum capacity of 32 GB. The card
    in the back slot has precedence over the card in the bottom slot.
 2. Copy the Kickstart ROM to `/amiga/kick.rom` as described above.
-3. Optional: copy the `aexp-<version>.cfg` file that comes with the build
+3. Optional: copy the `amiga-<version>.cfg` file that comes with the build
    into `/amiga` so that the core remembers your menu settings. Without the
    file nothing breaks, your settings are just not saved. The file name
    contains the core version, so after an upgrade you need the matching
