@@ -1049,34 +1049,6 @@ menuline(  5, " df1:Hardware Floppy   ", OPTM_G_TEXT + OPTM_DEP(OPTM_G_DF1MODE, 
 menuline(  6, " df2:%s"                , OPTM_G_ADF2 + OPTM_G_LOAD_ROM + OPTM_DEP(OPTM_G_DF2MODE, 0));                -- C_MENU_DF2_MOUNT_LN
 menuline(  7, " df2:Hardware Floppy   ", OPTM_G_TEXT + OPTM_DEP(OPTM_G_DF2MODE, 1));                                  -- C_MENU_DF2_HW_LN
 menuline(  8, " Drive Settings"        , OPTM_G_SUBMENU);  --1
-
---    menuline(  9, " Drive Settings"        , OPTM_G_HEADLINE);
---    menuline( 10, ""                       , OPTM_G_LINE);
---    menuline( 11, " Drives"                , OPTM_G_HEADLINE);
---    menuline( 12, ""                       , OPTM_G_LINE);
---    menuline( 13, " 1"                     , OPTM_G_DRIVES + OPTM_G_STDSEL);        -- C_MENU_DRIVES_1
---    menuline( 14, " 2"                     , OPTM_G_DRIVES);                        -- C_MENU_DRIVES_2
---    menuline( 15, " 3"                     , OPTM_G_DRIVES);                        -- C_MENU_DRIVES_3
---    menuline( 16, ""                       , OPTM_G_LINE);
---    menuline( 17, " Drive df0"             , OPTM_G_HEADLINE);
---    menuline( 18, ""                       , OPTM_G_LINE);
---    menuline( 19, " Disk Image"            , OPTM_G_DF0MODE + OPTM_G_STDSEL);        -- C_MENU_DF0_IMG
---    menuline( 20, " Hardware Floppy"       , OPTM_G_DF0MODE);                        -- C_MENU_DF0_HW  
---    menuline( 21, ""                       , OPTM_G_LINE);
---    menuline( 22, " Drive df1"             , OPTM_G_HEADLINE);
---    menuline( 23, ""                       , OPTM_G_LINE);
---    menuline( 24, " Disk Image"            , OPTM_G_DF1MODE + OPTM_DEP2(OPTM_G_DRIVES, 1, 2));   -- C_MENU_DF1_IMG
---    menuline( 25, " Hardware Floppy"       , OPTM_G_DF1MODE + OPTM_DEP2(OPTM_G_DRIVES, 1, 2));   -- C_MENU_DF1_HW
---    menuline( 26, " Off"                   , OPTM_G_DF1MODE + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_DRIVES, 0));   -- C_MENU_DF1_OFF
---    menuline( 27, ""                       , OPTM_G_LINE);
---    menuline( 28, " Drive df2"             , OPTM_G_HEADLINE);
---    menuline( 29, ""                       , OPTM_G_LINE);
---    menuline( 30, " Disk Image"            , OPTM_G_DF2MODE+ OPTM_DEP(OPTM_G_DRIVES, 2));   -- C_MENU_DF2_IMG
---    menuline( 31, " Hardware Floppy"       , OPTM_G_DF2MODE + OPTM_DEP(OPTM_G_DRIVES, 2));   -- C_MENU_DF2_HW
---    menuline( 32, " Off"                   , OPTM_G_DF2MODE + OPTM_G_STDSEL + OPTM_DEP2(OPTM_G_DRIVES, 0, 1));   -- C_MENU_DF2_OFF
---    menuline( 33, ""                       , OPTM_G_LINE);
--- menuline( 34, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU); -- Drive settingsw close 1
-
    menuline(  9, " Drive Settings"        , OPTM_G_HEADLINE);
    menuline( 10, ""                       , OPTM_G_LINE);
    menuline( 11, " DFO : %s"              , OPTM_G_SUBMENU); --2
@@ -1104,7 +1076,6 @@ menuline(  8, " Drive Settings"        , OPTM_G_SUBMENU);  --1
    menuline( 33, "Back to Drive Settings" , OPTM_G_CLOSE + OPTM_G_SUBMENU);
 menuline( 34, ""                       , OPTM_G_LINE);
 menuline( 35, " Back to Main Menu"     , OPTM_G_CLOSE + OPTM_G_SUBMENU);
-
 menuline( 36, ""                       , OPTM_G_LINE);
 menuline( 37, " Volume: %s"            , OPTM_G_SUBMENU); --2
    menuline( 38, " Volume Control"        , OPTM_G_HEADLINE);
